@@ -290,7 +290,7 @@ describe("CI concurrency", () => {
         expect(check.id).toBe("token");
         expect(check.env).toEqual({
           CLOUDFLARE_API_TOKEN: "${{ secrets.CLOUDFLARE_API_TOKEN }}",
-          UPSTREAM: "${{ github.repository == 'milind-soni/OpenMausBot' }}",
+          UPSTREAM: "false",
         });
         expect(check.run).toContain("::warning");
         expect(check.run).toMatch(/elif \[ "\$UPSTREAM" = "true" \]; then\n\s*echo "::error[^\n]*\n\s*exit 1\n/);
