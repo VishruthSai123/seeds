@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!--
+      The window background behind Compose. Without a dark variant the first
+      frame of a dark-mode launch flashes white before the composition draws.
+    -->
+    <style name="Theme.OpenMausMobile" parent="android:Theme.Material.NoActionBar">
+        <item name="android:windowBackground">@color/app_background_dark</item>
+        <item name="android:statusBarColor">@color/app_background_dark</item>
+        <item name="android:navigationBarColor">@color/app_background_dark</item>
+        <item name="android:windowLightStatusBar">false</item>
+    </style>
+</resources>

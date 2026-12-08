@@ -1,0 +1,33 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 500" width="1024" height="500">
+  <defs>
+    <radialGradient id="glow" cx="78%" cy="10%" r="60%">
+      <stop offset="0" stop-color="#009957" stop-opacity="0.30"/>
+      <stop offset="1" stop-color="#009957" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="tile" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#1c1c1c"/>
+      <stop offset="1" stop-color="#0b0b0b"/>
+    </linearGradient>
+    <linearGradient id="bubble" x1="0.15" y1="0.05" x2="0.9" y2="0.95">
+      <stop offset="0" stop-color="#39e39a"/>
+      <stop offset="0.55" stop-color="#0fb068"/>
+      <stop offset="1" stop-color="#007a4a"/>
+    </linearGradient>
+  </defs>
+  <rect width="1024" height="500" fill="#0A0C0B"/>
+  <rect width="1024" height="500" fill="url(#glow)"/>
+  <g transform="translate(72 135)">
+    <rect width="230" height="230" rx="50" fill="url(#tile)"/>
+    <g transform="scale(0.224609375)">
+      <path d="M248 270c0-44 36-80 80-80h368c44 0 80 36 80 80v300c0 44-36 80-80 80H430l-96 94c-18 18-46 5-46-20V650h-20c-44 0-80-36-80-80V270Z" fill="url(#bubble)"/>
+      <path d="M512 580c-92 0-158-60-158-146 0-78 58-136 134-150 8-1 16-2 24-2 20 0 40 4 58 11-22 22-35 52-35 86 0 36 15 67 39 89-19 4-39 6-62 6v106Z" fill="#f8fff9" opacity=".96"/>
+      <path d="M548 474c0-69 47-123 114-137 4 83-41 139-114 148v-11Z" fill="#f8fff9"/>
+      <path d="M503 492c-55-4-97-41-106-98 61 4 99 39 110 94l-4 4Z" fill="#d8ffe8"/>
+      <circle cx="458" cy="348" r="13" fill="#0a3a25" opacity=".65"/>
+      <circle cx="554" cy="348" r="13" fill="#0a3a25" opacity=".65"/>
+    </g>
+  </g>
+  <text x="360" y="222" font-family="Segoe UI, Inter, Arial, sans-serif" font-size="72" font-weight="700" fill="#F5F7F6" letter-spacing="-2">Seeds</text>
+  <text x="362" y="282" font-family="Segoe UI, Inter, Arial, sans-serif" font-size="28" fill="#A8B3AE">Your own team of AI agents, in a chat app.</text>
+  <rect x="362" y="320" width="88" height="5" rx="2.5" fill="#009957"/>
+</svg>

@@ -1,0 +1,13 @@
+﻿<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 720 440">
+  <defs>
+    <radialGradient id="g" cx="50%" cy="12%" r="80%">
+      <stop offset="0" stop-color="#123d2b"/>
+      <stop offset="0.55" stop-color="#121212"/>
+      <stop offset="1" stop-color="#0b0b0b"/>
+    </radialGradient>
+  </defs>
+  <rect width="720" height="440" fill="url(#g)"/>
+  <text x="360" y="96" text-anchor="middle" font-family="Segoe UI, Inter, Arial, sans-serif" font-size="42" font-weight="700" fill="#f5f5f7">Seeds</text>
+  <text x="360" y="128" text-anchor="middle" font-family="Segoe UI, Inter, Arial, sans-serif" font-size="16" fill="#a8a8a8">Your own team of AI agents, in a chat app.</text>
+  <text x="360" y="408" text-anchor="middle" font-family="Segoe UI, Inter, Arial, sans-serif" font-size="14" fill="#8e8e93">Drag Seeds to Applications</text>
+</svg>

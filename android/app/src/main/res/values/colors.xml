@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- The tile behind the white mark; the adaptive foreground keeps the same
+         field so the launcher mask has no visible plate edge. -->
+    <color name="launcher_background">#FF0B0B0B</color>
+    <color name="app_background">#FFFFFFFF</color>
+    <color name="app_background_dark">#FF0D0D0D</color>
+</resources>
+

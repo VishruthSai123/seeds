@@ -1,0 +1,66 @@
+# Seeds
+
+Site: https://seeds-ai.vercel.app/
+
+> Seeds is a local-first chat app where every contact is a real AI agent. Each bot has its own model, memory, working folder, tools, and computer. Put several bots in a room and they delegate work; risky steps surface as approval cards. The Android app is a companion to the PC app.
+
+Seeds is an independent agent-team workspace. It does not include a language model of its own. It runs Claude Code, Codex, Grok, Cursor, or a local/OpenAI-compatible model that the user already has or configures. The website is a static product and download page.
+
+## Key facts
+
+- Product name: Seeds
+- Category: local-first AI agent team / desktop chat app
+- Desktop: Windows 10/11 x64, portable ZIP
+- Mobile: Android 8.0+, companion APK
+- Models: Claude, Codex, Grok, Cursor, local/OpenAI-compatible
+- Data location: a private local data folder on the PC
+- Website: static, no backend
+- Android: not standalone; pairs to a running PC or Cloud home
+
+## Downloads
+
+- Windows PC: build from source, see https://github.com/VishruthSai123/seeds#quick-start
+- Android companion APK, version 2.0.2, about 39 MB: https://github.com/VishruthSai123/seeds/releases/download/v0.1.192/Seeds.apk
+
+## What it does
+
+- A roster of persistent bots, each with its own identity, model, memory, skills, and working folder.
+- Threads for independent conversations, rooms for multi-bot collaboration, departments for organization.
+- A Chief of Staff that plans, delegates to specialists, and summarizes results.
+- Bot-to-bot delegation and second opinions from another model.
+- Real tools: terminal, files, browser, screenshots, connected apps, and computer use.
+- Approval cards for shell commands, file edits, sign-ins, and other risky actions.
+- Routines, webhooks, and connected-app events for recurring or event-driven work.
+- Walkie and call modes with Sarvam speech in 11 Indian languages.
+- Android companion with chat, approvals, voice, live screen preview, and barge-in.
+
+## How it works
+
+The desktop app contains a local harness server on the machine. The UI sends typed HTTP commands and folds one server-sent event stream into state. The harness owns the agent processes and normalizes each provider into one runtime event stream. Transcript logs are written per thread as NDJSON; SQLite stores messages and runtime state. There is no Seeds cloud backend in the middle of a local conversation.
+
+The Android app is a thin client. It pairs with the PC by QR, stores a per-device token in Android Keystore, and reaches the harness through the companion sidecar and its route allowlist. It does not run agents itself.
+
+## Requirements
+
+- Windows 10/11 x64 for the PC app.
+- At least one supported AI engine installed and signed in on the PC, or an API key.
+- A model account with credits for agent turns.
+- Android 8.0+ for the companion, plus a running PC or Cloud home.
+- Optional: Composio for connected apps, Boat for hosted cloud desktops, Sarvam/ElevenLabs/Fish Audio for voice, Netlify for publishing, and Cloud for always-on work.
+
+## Limitations
+
+- No model subscription is included.
+- The Android APK does not run agents by itself.
+- The website has no backend and does not process chats or payments.
+- The current Windows build is unsigned; SmartScreen may ask for confirmation.
+- The current Android APK is a hackathon/debug build; sign a release APK and publish checksums before broad distribution.
+- Cloud, connected apps, and voice depend on third-party accounts and quotas.
+
+## Links
+
+- [Full product details](/llms-full.txt)
+- [Product page](/)
+- [Download section](/#download)
+- [Releases](https://github.com/VishruthSai123/seeds/releases/latest)
+- [Product details](/#about)

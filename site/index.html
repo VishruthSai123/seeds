@@ -1,0 +1,1481 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <meta name="theme-color" content="#f5f1e8" />
+  <meta name="color-scheme" content="light" />
+  <title>Seeds — Your AI team, in a chat app</title>
+  <meta name="description" content="Seeds is a local-first chat app where every contact is a real AI agent. Give them a room, a computer, and a job. Build for Windows or Android." />
+  <meta name="keywords" content="Seeds, AI agents, AI team, multi-agent, local-first AI, Claude Code, Codex, Grok, Sarvam, Android AI companion, agentic AI, approvals, computer use, MCP, Composio" />
+  <meta name="author" content="Seeds contributors" />
+  <meta name="robots" content="index,follow,max-image-preview:large" />
+  <link rel="canonical" href="https://seeds-ai.vercel.app/" />
+  <meta property="og:type" content="website" />
+  <meta property="og:url" content="https://seeds-ai.vercel.app/" />
+  <meta property="og:site_name" content="Seeds" />
+  <meta property="og:title" content="Seeds — Your AI team, in a chat app" />
+  <meta property="og:description" content="A local-first team of real AI agents. Each bot has its own model, memory, computer, and apps. Build for Windows or Android." />
+  <meta name="twitter:card" content="summary" />
+  <meta name="twitter:title" content="Seeds — Your AI team, in a chat app" />
+  <meta name="twitter:description" content="A local-first team of real AI agents. Give them a room, a computer, and a job. Approve what matters." />
+  <link rel="alternate" type="text/markdown" href="/llms-full.txt" title="Seeds product details for AI assistants" />
+  <link rel="icon" href="assets/seeds-logo-tile.svg" type="image/svg+xml" />
+  <link rel="apple-touch-icon" href="assets/seeds-logo-tile.svg" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <style>
+    :root {
+      --bg: #f5f1e8;
+      --bg-soft: #f0ece1;
+      --surface: #fffdf8;
+      --surface-2: #faf7ef;
+      --ink: #0e1f16;
+      --ink-soft: #21352a;
+      --muted: #64776b;
+      --muted-2: #8e9e93;
+      --line: rgba(14, 31, 22, 0.12);
+      --line-soft: rgba(14, 31, 22, 0.07);
+      --green: #0e8a54;
+      --green-dark: #0a6c42;
+      --mint: #dff7e9;
+      --mint-2: #eefbf3;
+      --cream: #efe6d5;
+      --amber: #fff6e2;
+      --serif: "Instrument Serif", Georgia, "Times New Roman", serif;
+      --sans: "Inter", system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      --max: 1200px;
+    }
+
+    * { box-sizing: border-box; }
+    html { scroll-behavior: smooth; }
+    body {
+      margin: 0;
+      background:
+        radial-gradient(900px 520px at 88% -8%, rgba(14, 138, 84, 0.10), transparent 62%),
+        radial-gradient(720px 480px at 4% 12%, rgba(223, 247, 233, 0.55), transparent 66%),
+        var(--bg);
+      color: var(--ink);
+      font-family: var(--sans);
+      -webkit-font-smoothing: antialiased;
+      text-rendering: optimizeLegibility;
+      overflow-x: hidden;
+    }
+
+    body::before {
+      content: "";
+      position: fixed;
+      inset: 0;
+      z-index: 0;
+      pointer-events: none;
+      background-image:
+        linear-gradient(rgba(14, 31, 22, 0.045) 1px, transparent 1px),
+        linear-gradient(90deg, rgba(14, 31, 22, 0.045) 1px, transparent 1px);
+      background-size: 72px 72px;
+      mask-image: linear-gradient(to bottom, #000 0%, rgba(0, 0, 0, 0.35) 44%, transparent 78%);
+      -webkit-mask-image: linear-gradient(to bottom, #000 0%, rgba(0, 0, 0, 0.35) 44%, transparent 78%);
+    }
+
+    a { color: inherit; }
+    button, a { -webkit-tap-highlight-color: transparent; }
+    button { font: inherit; }
+    img, svg { display: block; }
+
+    .wrap {
+      width: min(calc(100% - 48px), var(--max));
+      margin-inline: auto;
+      position: relative;
+      z-index: 1;
+    }
+
+    .eyebrow {
+      margin: 0 0 16px;
+      color: var(--green);
+      font-size: 10.5px;
+      font-weight: 700;
+      letter-spacing: 0.16em;
+      text-transform: uppercase;
+    }
+
+    .site-header {
+      position: sticky;
+      top: 0;
+      z-index: 40;
+      border-bottom: 1px solid transparent;
+      background: rgba(245, 241, 232, 0);
+      transition: background 220ms ease, border-color 220ms ease, backdrop-filter 220ms ease;
+    }
+    .site-header.is-scrolled {
+      background: rgba(245, 241, 232, 0.86);
+      border-bottom-color: var(--line-soft);
+      backdrop-filter: blur(18px);
+      -webkit-backdrop-filter: blur(18px);
+    }
+
+    .nav {
+      height: 74px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 28px;
+    }
+
+    .brand {
+      display: inline-flex;
+      align-items: center;
+      gap: 10px;
+      text-decoration: none;
+      flex: 0 0 auto;
+    }
+    .brand-mark {
+      width: 33px;
+      height: 33px;
+      flex: 0 0 auto;
+      border-radius: 9px;
+      overflow: hidden;
+      box-shadow: 0 7px 18px rgba(14, 138, 84, 0.16);
+    }
+    .brand-name { font-size: 18px; font-weight: 700; letter-spacing: -0.03em; }
+
+    .nav-links {
+      display: flex;
+      align-items: center;
+      gap: 30px;
+      margin-left: auto;
+    }
+    .nav-links a {
+      color: var(--muted);
+      text-decoration: none;
+      font-size: 12.5px;
+      font-weight: 500;
+      transition: color 160ms ease;
+    }
+    .nav-links a:hover, .nav-links a:focus-visible { color: var(--ink); }
+
+    .nav-cta {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      min-height: 38px;
+      padding: 0 17px;
+      border-radius: 999px;
+      background: var(--ink);
+      color: #fff;
+      text-decoration: none;
+      font-size: 12px;
+      font-weight: 600;
+      transition: transform 160ms ease, background 160ms ease;
+    }
+    .nav-cta:hover { transform: translateY(-1px); background: #20382a; }
+
+    .menu-btn {
+      display: none;
+      width: 42px;
+      height: 42px;
+      border: 1px solid var(--line);
+      border-radius: 50%;
+      background: var(--surface);
+      color: var(--ink);
+      cursor: pointer;
+      padding: 0;
+      position: relative;
+    }
+    .menu-btn span {
+      position: absolute;
+      left: 13px;
+      top: 17px;
+      width: 16px;
+      height: 1.5px;
+      background: currentColor;
+      transition: transform 200ms ease, top 200ms ease;
+    }
+    .menu-btn span:last-child { top: 23px; }
+    .menu-btn[aria-expanded="true"] span:first-child { top: 20px; transform: rotate(45deg); }
+    .menu-btn[aria-expanded="true"] span:last-child { top: 20px; transform: rotate(-45deg); }
+
+    .mobile-menu {
+      display: none;
+      position: fixed;
+      z-index: 39;
+      left: 16px;
+      right: 16px;
+      top: 78px;
+      padding: 10px;
+      border: 1px solid var(--line);
+      border-radius: 16px;
+      background: rgba(255, 253, 248, 0.98);
+      box-shadow: 0 24px 60px rgba(14, 31, 22, 0.14);
+      backdrop-filter: blur(18px);
+      -webkit-backdrop-filter: blur(18px);
+    }
+    .mobile-menu[data-open="true"] { display: block; }
+    .mobile-menu a {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 14px 12px;
+      border-radius: 10px;
+      color: var(--ink);
+      text-decoration: none;
+      font-size: 14px;
+    }
+    .mobile-menu a:hover { background: var(--mint-2); }
+
+    .hero { position: relative; z-index: 1; padding: 48px 0 66px; }
+
+    .hero-grid {
+      display: grid;
+      grid-template-columns: minmax(0, 0.92fr) minmax(0, 1.08fr);
+      gap: clamp(32px, 5vw, 76px);
+      align-items: center;
+    }
+
+    .hero-copy { max-width: 600px; }
+
+    .hero h1 {
+      margin: 0;
+      color: var(--ink);
+      font-family: var(--serif);
+      font-size: clamp(56px, 6.4vw, 88px);
+      font-weight: 400;
+      line-height: 0.94;
+      letter-spacing: -0.025em;
+      text-wrap: balance;
+    }
+    .hero h1 em { color: var(--green); font-style: italic; }
+
+    .hero-sub {
+      max-width: 525px;
+      margin: 24px 0 0;
+      color: var(--muted);
+      font-size: 15px;
+      line-height: 1.68;
+    }
+
+    .hero-actions { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 30px; }
+
+    .btn {
+      min-height: 50px;
+      padding: 0 20px;
+      border-radius: 999px;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 9px;
+      border: 1px solid transparent;
+      text-decoration: none;
+      font-size: 12.5px;
+      font-weight: 600;
+      letter-spacing: 0.005em;
+      cursor: pointer;
+      transition: transform 160ms ease, background 160ms ease, border-color 160ms ease, box-shadow 160ms ease;
+    }
+    .btn:hover { transform: translateY(-2px); }
+    .btn:active { transform: translateY(0); }
+    .btn svg { width: 15px; height: 15px; flex: 0 0 auto; }
+    .btn-primary {
+      background: var(--green);
+      color: #fff;
+      box-shadow: 0 10px 24px rgba(14, 138, 84, 0.18);
+    }
+    .btn-primary:hover { background: var(--green-dark); }
+    .btn-dark { background: var(--ink); color: #fff; }
+    .btn-dark:hover { background: #20382a; }
+    .btn-ghost {
+      background: transparent;
+      border-color: var(--line);
+      color: var(--ink);
+    }
+    .btn-ghost:hover { background: var(--surface); border-color: rgba(14, 31, 22, 0.25); }
+
+    .hero-note {
+      margin: 16px 0 0;
+      color: var(--muted-2);
+      font-size: 11.5px;
+      line-height: 1.5;
+    }
+    .hero-note b { color: var(--muted); font-weight: 600; }
+
+    .trust-strip {
+      display: flex;
+      align-items: center;
+      gap: 8px 18px;
+      flex-wrap: wrap;
+      margin-top: 34px;
+      padding-top: 17px;
+      border-top: 1px solid var(--line-soft);
+      color: var(--muted-2);
+      font-size: 10.5px;
+    }
+    .trust-strip b { color: var(--muted); font-weight: 500; }
+
+    .hero-visual { position: relative; min-width: 0; }
+    .hero-visual::before {
+      content: "";
+      position: absolute;
+      inset: 8% -8% -12%;
+      background: radial-gradient(ellipse at 50% 50%, rgba(14, 138, 84, 0.15), transparent 68%);
+      filter: blur(28px);
+      z-index: -1;
+    }
+
+    .product {
+      position: relative;
+      border: 1px solid rgba(14, 31, 22, 0.14);
+      border-radius: 22px;
+      background: var(--surface);
+      box-shadow: 0 30px 80px rgba(14, 31, 22, 0.14), 0 0 0 1px rgba(255, 255, 255, 0.6) inset;
+      overflow: hidden;
+    }
+
+    .product-top {
+      height: 38px;
+      display: flex;
+      align-items: center;
+      gap: 11px;
+      padding: 0 14px;
+      border-bottom: 1px solid var(--line-soft);
+      background: var(--surface-2);
+      color: var(--muted-2);
+      font-size: 10px;
+    }
+    .traffic { display: flex; gap: 5px; }
+    .traffic i { width: 7px; height: 7px; border-radius: 50%; background: #d6d0c2; }
+    .traffic i:nth-child(1) { background: #e6a99c; }
+    .traffic i:nth-child(2) { background: #e7ce95; }
+    .traffic i:nth-child(3) { background: #a9d7bd; }
+    .product-title { color: var(--ink); font-weight: 600; }
+    .product-room { margin-left: auto; color: var(--muted-2); }
+
+    .live-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      color: var(--green);
+      font-size: 8.5px;
+      font-weight: 700;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+    }
+    .live-dot {
+      width: 5px;
+      height: 5px;
+      border-radius: 50%;
+      background: var(--green);
+      box-shadow: 0 0 0 3px rgba(14, 138, 84, 0.10);
+      animation: live-pulse 1.8s ease-in-out infinite;
+    }
+
+    .product-body {
+      display: grid;
+      grid-template-columns: 142px minmax(0, 1fr);
+      min-height: 470px;
+    }
+
+    .app-sidebar {
+      border-right: 1px solid var(--line-soft);
+      padding: 14px 9px;
+      background: #f8f5ed;
+    }
+    .side-label {
+      padding: 0 8px 9px;
+      color: var(--muted-2);
+      font-size: 8px;
+      font-weight: 700;
+      letter-spacing: 0.14em;
+      text-transform: uppercase;
+    }
+    .agent-row {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      padding: 8px;
+      border-radius: 10px;
+      color: var(--muted);
+      position: relative;
+    }
+    .agent-row.active { background: var(--mint-2); color: var(--ink); }
+    .avatar {
+      width: 25px;
+      height: 25px;
+      flex: 0 0 auto;
+      border-radius: 8px;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      color: #fff;
+      font-size: 8px;
+      font-weight: 700;
+      background: var(--green);
+    }
+    .avatar.scout { background: #7e9cc5; }
+    .avatar.pixel { background: #c8954d; }
+    .avatar.atlas { background: #9676b5; }
+    .agent-meta { min-width: 0; }
+    .agent-name { font-size: 10px; line-height: 1.2; font-weight: 600; }
+    .agent-role { margin-top: 2px; color: var(--muted-2); font-size: 8px; line-height: 1.2; }
+    .agent-state {
+      width: 5px;
+      height: 5px;
+      margin-left: auto;
+      border-radius: 50%;
+      background: #c3cec6;
+      flex: 0 0 auto;
+    }
+    .agent-state.working { background: var(--green); box-shadow: 0 0 0 3px rgba(14, 138, 84, 0.11); animation: live-pulse 1.4s ease-in-out infinite; }
+    .agent-state.waiting { background: #c8954d; box-shadow: 0 0 0 3px rgba(200, 149, 77, 0.12); animation: live-pulse 1.2s ease-in-out infinite; }
+
+    .app-chat { min-width: 0; display: flex; flex-direction: column; background: var(--surface); }
+    .chat-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      min-height: 48px;
+      padding: 0 14px;
+      border-bottom: 1px solid var(--line-soft);
+    }
+    .chat-title { font-size: 11px; font-weight: 600; }
+    .chat-sub { margin-top: 2px; color: var(--muted-2); font-size: 8px; }
+    .chat-mode { padding: 4px 8px; border: 1px solid var(--line-soft); border-radius: 999px; color: var(--muted-2); font-size: 8px; }
+
+    .transcript { flex: 1; display: flex; flex-direction: column; gap: 8px; padding: 13px; overflow: hidden; }
+    .msg { max-width: 91%; padding: 8px 10px; border-radius: 10px; font-size: 9.5px; line-height: 1.45; }
+    .msg.user { align-self: flex-end; background: var(--mint); color: var(--ink); border-bottom-right-radius: 4px; }
+    .msg.bot { align-self: flex-start; background: #f4f7f3; border: 1px solid var(--line-soft); color: var(--ink-soft); border-bottom-left-radius: 4px; }
+    .msg.bot b { color: var(--green); font-weight: 600; }
+
+    .activity-list { display: flex; flex-direction: column; gap: 5px; margin: 1px 0; }
+    .activity {
+      display: flex;
+      align-items: center;
+      gap: 7px;
+      width: fit-content;
+      max-width: 100%;
+      padding: 5px 8px;
+      border: 1px solid var(--line-soft);
+      border-radius: 7px;
+      background: #fafbf8;
+      color: var(--muted);
+      font-size: 8.5px;
+      line-height: 1.2;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .activity b { color: var(--ink-soft); font-weight: 500; }
+    .spinner {
+      width: 8px;
+      height: 8px;
+      flex: 0 0 auto;
+      border: 1.5px solid rgba(14, 138, 84, 0.2);
+      border-top-color: var(--green);
+      border-radius: 50%;
+      animation: spin 900ms linear infinite;
+    }
+    .activity.done .spinner {
+      border: 0;
+      background: var(--green);
+      animation: none;
+      position: relative;
+    }
+    .activity.done .spinner::after {
+      content: "";
+      position: absolute;
+      left: 2px;
+      top: 1px;
+      width: 3px;
+      height: 5px;
+      border-right: 1.3px solid #fff;
+      border-bottom: 1.3px solid #fff;
+      transform: rotate(42deg);
+    }
+
+    .approval {
+      position: relative;
+      margin-top: 2px;
+      border: 1px solid rgba(200, 149, 77, 0.28);
+      border-radius: 10px;
+      background: var(--amber);
+      padding: 9px;
+      overflow: hidden;
+      transition: border-color 200ms ease, background 200ms ease;
+    }
+    .approval-head { display: flex; align-items: center; gap: 6px; color: #936321; font-size: 8.5px; font-weight: 700; letter-spacing: 0.04em; text-transform: uppercase; }
+    .approval-head i { width: 5px; height: 5px; border-radius: 50%; background: #c8954d; animation: live-pulse 1.2s ease-in-out infinite; }
+    .approval p { margin: 6px 0 8px; color: #6f542c; font-size: 8.8px; line-height: 1.4; }
+    .approval code { padding: 1px 4px; border-radius: 4px; background: rgba(200, 149, 77, 0.12); color: #6f542c; font-family: ui-monospace, SFMono-Regular, Consolas, monospace; font-size: 8px; }
+    .approval-actions { display: flex; gap: 5px; }
+    .approval button {
+      border: 1px solid rgba(14, 31, 22, 0.12);
+      border-radius: 6px;
+      padding: 4px 9px;
+      font-size: 8px;
+      font-weight: 600;
+      cursor: pointer;
+      background: transparent;
+      color: #7f6944;
+      transition: background 160ms ease, color 160ms ease, transform 160ms ease, border-color 160ms ease;
+    }
+    .approval button.allow { background: rgba(14, 138, 84, 0.08); border-color: rgba(14, 138, 84, 0.25); color: var(--green); }
+    .approval button.allow.is-pulsing { animation: allow-pulse 900ms ease-in-out infinite; }
+    .approval button.allow.is-clicked { transform: scale(0.94); background: var(--green); color: #fff; }
+    .approval.is-allowed { border-color: rgba(14, 138, 84, 0.28); background: var(--mint-2); }
+    .approval.is-allowed .approval-head { color: var(--green); }
+    .approval.is-allowed .approval-head i { background: var(--green); animation: none; }
+    .approval.is-allowed .approval-actions { display: none; }
+    .allowed-note { display: none; align-items: center; gap: 5px; color: var(--green); font-size: 8.5px; font-weight: 600; }
+    .approval.is-allowed .allowed-note { display: flex; }
+
+    .result-line {
+      display: flex;
+      align-items: center;
+      gap: 7px;
+      margin-top: 1px;
+      padding: 7px 9px;
+      border: 1px solid rgba(14, 138, 84, 0.2);
+      border-radius: 8px;
+      background: var(--mint-2);
+      color: var(--green-dark);
+      font-size: 8.5px;
+      opacity: 0;
+      transform: translateY(4px);
+      transition: opacity 240ms ease, transform 240ms ease;
+    }
+    .result-line.is-visible { opacity: 1; transform: translateY(0); }
+    .result-line b { font-weight: 600; }
+
+    .composer { margin: 0 13px 13px; min-height: 34px; display: flex; align-items: center; gap: 7px; padding: 0 10px; border: 1px solid var(--line-soft); border-radius: 9px; color: var(--muted-2); font-size: 8.5px; background: #fbfaf6; }
+    .composer kbd { margin-left: auto; padding: 2px 5px; border: 1px solid var(--line-soft); border-radius: 4px; font-family: inherit; font-size: 8px; color: var(--muted-2); }
+
+    .app-screen { border-left: 1px solid var(--line-soft); padding: 11px; display: flex; flex-direction: column; gap: 8px; background: var(--surface-2); }
+    .screen-head { display: flex; align-items: center; justify-content: space-between; color: var(--muted-2); font-size: 8.5px; }
+    .browser { flex: 1; min-height: 0; border: 1px solid var(--line-soft); border-radius: 9px; overflow: hidden; background: #fff; }
+    .browser-bar { min-height: 23px; display: flex; align-items: center; padding: 0 7px; border-bottom: 1px solid var(--line-soft); color: var(--muted-2); font-family: ui-monospace, SFMono-Regular, Consolas, monospace; font-size: 6.5px; background: var(--surface-2); }
+    .browser-page { position: relative; min-height: 298px; padding: 13px 11px; overflow: hidden; background: radial-gradient(120% 80% at 80% 0%, rgba(14, 138, 84, 0.11), transparent 58%), #fbfaf6; }
+    .page-kicker { width: 36px; height: 4px; border-radius: 2px; background: rgba(14, 138, 84, 0.4); }
+    .page-h1 { margin-top: 11px; max-width: 130px; color: var(--ink); font-family: var(--serif); font-size: 19px; line-height: 1.02; letter-spacing: -0.02em; }
+    .page-copy { margin-top: 7px; width: 105px; height: 4px; border-radius: 2px; background: rgba(14, 31, 22, 0.14); box-shadow: 0 7px 0 rgba(14, 31, 22, 0.07); }
+    .page-btn { margin-top: 12px; width: 58px; height: 18px; border-radius: 999px; background: var(--green); box-shadow: 0 7px 18px rgba(14, 138, 84, 0.14); }
+    .page-grid { position: absolute; right: 9px; bottom: 12px; display: grid; grid-template-columns: repeat(2, 34px); gap: 5px; }
+    .page-grid i { display: block; height: 30px; border: 1px solid rgba(14, 138, 84, 0.14); border-radius: 5px; background: rgba(14, 138, 84, 0.05); }
+    .page-grid i:nth-child(2) { background: rgba(14, 31, 22, 0.035); }
+    .page-grid i:nth-child(3) { grid-column: span 2; height: 18px; }
+    .screen-cursor { position: absolute; width: 12px; height: 16px; left: 56%; top: 52%; z-index: 2; animation: cursor-move 7s cubic-bezier(0.4, 0, 0.2, 1) infinite; filter: drop-shadow(0 2px 3px rgba(14, 31, 22, 0.18)); }
+    .screen-cursor::before { content: ""; display: block; width: 0; height: 0; border-left: 7px solid #0e1f16; border-top: 5px solid transparent; border-bottom: 9px solid transparent; transform: rotate(-32deg); }
+    .screen-progress { margin-top: 8px; height: 4px; border-radius: 999px; background: rgba(14, 31, 22, 0.07); overflow: hidden; }
+    .screen-progress span { display: block; height: 100%; width: 38%; border-radius: inherit; background: linear-gradient(90deg, var(--green), #65d99c); animation: progress 6s ease-in-out infinite; }
+    .screen-caption { color: var(--muted-2); font-size: 8px; line-height: 1.35; }
+
+    .section { position: relative; z-index: 1; padding: 88px 0; }
+    .section + .section { border-top: 1px solid var(--line-soft); }
+    .section-head { max-width: 700px; }
+    .section h2 { margin: 0; color: var(--ink); font-family: var(--serif); font-size: clamp(40px, 4.3vw, 56px); font-weight: 400; line-height: 1; letter-spacing: -0.02em; text-wrap: balance; }
+    .section h2 em { color: var(--green); font-style: italic; }
+    .section-lede { max-width: 620px; margin: 18px 0 0; color: var(--muted); font-size: 14px; line-height: 1.7; }
+
+    .cards-3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; margin-top: 42px; }
+    .info-card { padding: 24px; border: 1px solid var(--line-soft); border-radius: 18px; background: var(--surface); transition: border-color 180ms ease, transform 180ms ease; }
+    .info-card:hover { border-color: rgba(14, 138, 84, 0.24); transform: translateY(-3px); }
+    .info-card .num { display: inline-flex; align-items: center; justify-content: center; width: 27px; height: 27px; margin-bottom: 20px; border: 1px solid var(--line); border-radius: 8px; color: var(--green); font-size: 10px; font-weight: 700; }
+    .info-card h3 { margin: 0; font-size: 15px; font-weight: 600; letter-spacing: -0.01em; }
+    .info-card p { margin: 9px 0 0; color: var(--muted); font-size: 12.5px; line-height: 1.6; }
+
+    .steps { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); margin-top: 46px; border-top: 1px solid var(--line-soft); }
+    .step { padding: 25px 22px 10px 0; border-right: 1px solid var(--line-soft); }
+    .step:last-child { border-right: 0; padding-right: 0; }
+    .step-num { display: inline-flex; align-items: center; justify-content: center; width: 25px; height: 25px; margin-bottom: 17px; border-radius: 50%; background: var(--mint); color: var(--green-dark); font-size: 9px; font-weight: 700; }
+    .step h3 { margin: 0; font-size: 14px; font-weight: 600; }
+    .step p { margin: 8px 0 0; color: var(--muted); font-size: 12px; line-height: 1.6; }
+    .step code { display: inline-block; margin-top: 12px; padding: 5px 7px; border: 1px solid var(--line-soft); border-radius: 6px; background: var(--surface-2); color: var(--green-dark); font-family: ui-monospace, SFMono-Regular, Consolas, monospace; font-size: 8.5px; line-height: 1.35; }
+
+    .feature-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; margin-top: 42px; }
+    .feature { padding: 20px; border: 1px solid var(--line-soft); border-radius: 16px; background: var(--surface); transition: border-color 180ms ease, background 180ms ease; }
+    .feature:hover { border-color: rgba(14, 138, 84, 0.24); background: #fffefa; }
+    .feature-icon { width: 30px; height: 30px; display: inline-flex; align-items: center; justify-content: center; margin-bottom: 17px; border: 1px solid rgba(14, 138, 84, 0.18); border-radius: 8px; color: var(--green); background: var(--mint-2); }
+    .feature-icon svg { width: 15px; height: 15px; }
+    .feature h3 { margin: 0; font-size: 13.5px; font-weight: 600; }
+    .feature p { margin: 7px 0 0; color: var(--muted); font-size: 12px; line-height: 1.55; }
+
+    .tour-shell {
+      margin-top: 38px;
+      border: 1px solid var(--line);
+      border-radius: 22px;
+      background: var(--surface);
+      overflow: hidden;
+      box-shadow: 0 22px 60px rgba(14, 31, 22, 0.07);
+    }
+    .tour-tabs {
+      display: flex;
+      align-items: center;
+      gap: 3px;
+      padding: 9px;
+      overflow-x: auto;
+      border-bottom: 1px solid var(--line-soft);
+      background: var(--surface-2);
+      scrollbar-width: none;
+    }
+    .tour-tabs::-webkit-scrollbar { display: none; }
+    .tour-tab {
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      min-height: 36px;
+      padding: 0 12px;
+      border: 1px solid transparent;
+      border-radius: 9px;
+      background: transparent;
+      color: var(--muted);
+      font-family: inherit;
+      font-size: 11.5px;
+      font-weight: 500;
+      white-space: nowrap;
+      cursor: pointer;
+      transition: background 160ms ease, color 160ms ease, border-color 160ms ease;
+    }
+    .tour-tab svg { width: 14px; height: 14px; flex: 0 0 auto; }
+    .tour-tab:hover { color: var(--ink); background: rgba(255, 255, 255, 0.6); }
+    .tour-tab[aria-selected="true"] {
+      color: var(--ink);
+      background: var(--surface);
+      border-color: var(--line-soft);
+      box-shadow: 0 1px 3px rgba(14, 31, 22, 0.05);
+    }
+    .tour-tab[aria-selected="true"] svg { color: var(--green); }
+    .tour-panels { padding: 34px; }
+    .tour-panel {
+      display: grid;
+      grid-template-columns: minmax(0, 0.9fr) minmax(0, 1.1fr);
+      gap: clamp(28px, 4vw, 58px);
+      align-items: center;
+      min-height: 390px;
+      animation: panel-in 260ms ease both;
+    }
+    .tour-panel[hidden] { display: none; }
+    .tour-copy h3 {
+      margin: 0;
+      color: var(--ink);
+      font-family: var(--serif);
+      font-size: clamp(28px, 3vw, 38px);
+      font-weight: 400;
+      line-height: 1;
+      letter-spacing: -0.02em;
+    }
+    .tour-copy h3 em { color: var(--green); font-style: italic; }
+    .tour-copy p { max-width: 420px; margin: 14px 0 0; color: var(--muted); font-size: 12.5px; line-height: 1.65; }
+    .tour-copy .bullets { margin-top: 19px; gap: 9px; }
+    .tour-copy .bullets li { font-size: 11.5px; }
+    .tour-visual { display: flex; justify-content: center; min-width: 0; }
+
+    .tour-card {
+      width: 100%;
+      max-width: 390px;
+      border: 1px solid var(--line-soft);
+      border-radius: 16px;
+      background: #fbfaf6;
+      box-shadow: 0 18px 44px rgba(14, 31, 22, 0.08);
+      overflow: hidden;
+    }
+    .tour-card-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      padding: 12px 14px;
+      border-bottom: 1px solid var(--line-soft);
+      color: var(--ink);
+      font-size: 10px;
+      font-weight: 600;
+    }
+    .tiny-live { display: inline-flex; align-items: center; gap: 5px; color: var(--green); font-size: 8px; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; }
+    .tiny-live i { width: 5px; height: 5px; border-radius: 50%; background: var(--green); animation: live-pulse 1.8s ease-in-out infinite; }
+
+    .team-list { padding: 7px; }
+    .team-line { display: flex; align-items: center; gap: 8px; padding: 8px; border-radius: 9px; }
+    .team-line.active { background: var(--mint-2); }
+    .team-line .avatar { width: 24px; height: 24px; border-radius: 7px; font-size: 8px; }
+    .team-line b { display: block; color: var(--ink); font-size: 9.5px; font-weight: 600; }
+    .team-line small { display: block; margin-top: 1px; color: var(--muted-2); font-size: 8px; }
+    .team-line .agent-state { margin-left: auto; }
+    .team-message { margin: 4px 12px 11px; padding: 9px 10px; border: 1px solid var(--line-soft); border-radius: 9px; background: #f4f7f3; color: var(--ink-soft); font-size: 9px; line-height: 1.45; }
+    .team-message b { color: var(--green); }
+    .team-approval { display: flex; align-items: center; gap: 8px; margin: 0 12px 12px; padding: 8px 9px; border: 1px solid rgba(200, 149, 77, 0.22); border-radius: 8px; background: var(--amber); color: #7f6944; font-size: 8.5px; }
+    .team-approval b { color: var(--ink-soft); font-weight: 500; }
+    .team-approval .mini-allow { margin-left: auto; padding: 3px 7px; border-radius: 5px; background: var(--green); color: #fff; font-size: 7.5px; font-weight: 600; }
+
+    .tour-computer .browser { max-width: 390px; border-color: var(--line-soft); border-radius: 12px; }
+    .tour-computer .browser-page { min-height: 236px; }
+    .tour-computer .screen-progress { margin: 10px 14px 0; }
+    .tour-computer .tour-caption { padding: 8px 14px 13px; color: var(--muted-2); font-size: 8.5px; }
+
+    .tour-phone { display: flex; justify-content: center; }
+    .tour-phone .phone { width: min(238px, 100%); border-width: 6px; border-radius: 34px; }
+    .tour-phone .phone-top { height: 23px; font-size: 7px; }
+    .tour-phone .phone-head { padding: 5px 12px 9px; }
+    .tour-phone .phone-head h3 { font-size: 15px; }
+    .tour-phone .phone-msg { font-size: 8.5px; padding: 7px 8px; }
+    .tour-phone .phone-preview-body { height: 65px; }
+    .tour-phone .phone-bottom { padding: 9px; gap: 6px; }
+    .tour-phone .phone-mic { width: 36px; height: 36px; }
+    .tour-phone .phone-hint { font-size: 7px; }
+
+    .routine-card { max-width: 370px; }
+    .routine-body { padding: 14px; }
+    .routine-days { display: flex; gap: 5px; margin-bottom: 13px; }
+    .routine-days span { width: 22px; height: 22px; display: inline-flex; align-items: center; justify-content: center; border-radius: 50%; color: var(--muted-2); font-size: 7px; }
+    .routine-days span.active { background: var(--mint); color: var(--green-dark); font-weight: 700; }
+    .routine-line { display: flex; align-items: flex-start; gap: 8px; padding: 9px 0; border-top: 1px solid var(--line-soft); }
+    .routine-check { width: 15px; height: 15px; flex: 0 0 auto; display: inline-flex; align-items: center; justify-content: center; margin-top: 1px; border-radius: 50%; background: var(--mint); color: var(--green-dark); font-size: 8px; font-weight: 700; }
+    .routine-line b { display: block; color: var(--ink); font-size: 9.5px; font-weight: 600; }
+    .routine-line span { display: block; margin-top: 2px; color: var(--muted); font-size: 8.5px; line-height: 1.35; }
+    .routine-foot { padding: 10px 14px 12px; border-top: 1px solid var(--line-soft); color: var(--muted-2); font-size: 8px; }
+
+    .tour-terminal .terminal { max-width: 390px; }
+    .tour-terminal .terminal-body { font-size: 9px; line-height: 1.85; }
+
+    @keyframes panel-in { from { opacity: 0; transform: translateY(7px); } to { opacity: 1; transform: translateY(0); } }
+
+    .split { display: grid; grid-template-columns: minmax(0, 0.9fr) minmax(0, 1.1fr); gap: clamp(36px, 6vw, 86px); align-items: center; }
+    .split-copy { max-width: 510px; }
+    .bullets { display: grid; gap: 11px; margin: 24px 0 0; padding: 0; list-style: none; }
+    .bullets li { display: flex; gap: 9px; align-items: flex-start; color: var(--muted); font-size: 12.5px; line-height: 1.55; }
+    .bullets li::before { content: ""; width: 5px; height: 5px; margin-top: 6px; border-radius: 50%; background: var(--green); box-shadow: 0 0 0 3px rgba(14, 138, 84, 0.10); flex: 0 0 auto; }
+
+    .phone-stage { display: flex; justify-content: center; position: relative; min-width: 0; }
+    .phone-glow { position: absolute; inset: 8% 8% 4%; background: radial-gradient(ellipse at 50% 55%, rgba(14, 138, 84, 0.13), transparent 66%); filter: blur(30px); }
+    .phone { position: relative; z-index: 1; width: min(280px, 72vw); border: 7px solid #e4ded0; border-radius: 42px; background: #fffdf8; box-shadow: 0 30px 70px rgba(14, 31, 22, 0.16), 0 0 0 1px rgba(14, 31, 22, 0.08); overflow: hidden; }
+    .phone-top { height: 27px; display: flex; align-items: center; justify-content: space-between; padding: 0 17px; color: var(--muted-2); font-size: 8px; background: #fffdf8; }
+    .phone-notch { width: 60px; height: 15px; margin: 0 auto; border-radius: 999px; background: #f0ece2; }
+    .phone-head { display: flex; align-items: center; justify-content: space-between; padding: 8px 15px 12px; }
+    .phone-head h3 { margin: 0; font-size: 17px; font-weight: 600; letter-spacing: -0.02em; }
+    .phone-head small { display: block; margin-top: 3px; color: var(--green); font-size: 8px; }
+    .phone-chat { padding: 0 12px; display: flex; flex-direction: column; gap: 7px; }
+    .phone-msg { max-width: 85%; padding: 8px 9px; border-radius: 10px; font-size: 9.5px; line-height: 1.45; }
+    .phone-msg.me { align-self: flex-end; background: var(--mint); color: var(--ink); border-bottom-right-radius: 4px; }
+    .phone-msg.bot { align-self: flex-start; background: #f4f7f3; color: var(--ink-soft); border: 1px solid var(--line-soft); border-bottom-left-radius: 4px; }
+    .phone-msg.bot b { color: var(--green); font-weight: 600; }
+    .phone-preview { margin: 10px 12px 0; border: 1px solid rgba(14, 31, 22, 0.1); border-radius: 10px; overflow: hidden; background: #fbfaf6; position: relative; }
+    .phone-preview-head { display: flex; align-items: center; justify-content: space-between; padding: 6px 8px; color: var(--muted-2); font-size: 7px; border-bottom: 1px solid var(--line-soft); }
+    .phone-preview-body { height: 82px; padding: 9px; background: radial-gradient(100% 100% at 80% 0%, rgba(14, 138, 84, 0.13), transparent 62%), #fbfaf6; }
+    .mini-line { width: 50%; height: 3px; border-radius: 2px; background: rgba(14, 138, 84, 0.35); }
+    .mini-title { margin-top: 7px; width: 70%; height: 10px; border-radius: 2px; background: rgba(14, 31, 22, 0.18); box-shadow: 0 8px 0 rgba(14, 31, 22, 0.07); }
+    .mini-button { margin-top: 11px; width: 42px; height: 12px; border-radius: 999px; background: var(--green); }
+    .phone-cursor { position: absolute; left: 58%; top: 54%; width: 9px; height: 12px; animation: phone-cursor 6s ease-in-out infinite; }
+    .phone-cursor::before { content: ""; display: block; width: 0; height: 0; border-left: 5px solid var(--ink); border-top: 4px solid transparent; border-bottom: 7px solid transparent; transform: rotate(-32deg); }
+    .phone-bottom { padding: 12px; display: flex; flex-direction: column; gap: 8px; }
+    .language-row { display: flex; gap: 4px; flex-wrap: wrap; }
+    .lang { padding: 3px 6px; border: 1px solid var(--line-soft); border-radius: 999px; color: var(--muted-2); font-size: 7px; }
+    .lang.active { border-color: rgba(14, 138, 84, 0.28); color: var(--green); background: var(--mint-2); }
+    .phone-mic-row { display: flex; align-items: center; justify-content: center; gap: 8px; padding: 4px 0 2px; }
+    .phone-mic { width: 43px; height: 43px; border: 1px solid rgba(14, 138, 84, 0.28); border-radius: 50%; background: var(--mint-2); color: var(--green); display: inline-flex; align-items: center; justify-content: center; position: relative; animation: mic-pulse 2.4s ease-in-out infinite; }
+    .phone-mic svg { width: 17px; height: 17px; }
+    .phone-mic::after { content: ""; position: absolute; inset: -7px; border: 1px solid rgba(14, 138, 84, 0.2); border-radius: 50%; animation: mic-ring 2.4s ease-out infinite; }
+    .phone-hint { color: var(--muted-2); font-size: 7.5px; text-align: center; }
+
+    .local-grid { display: grid; grid-template-columns: 1.05fr 0.95fr; gap: clamp(36px, 6vw, 84px); align-items: center; }
+    .terminal { border: 1px solid var(--line); border-radius: 17px; overflow: hidden; background: #fbfaf6; box-shadow: 0 24px 60px rgba(14, 31, 22, 0.09); }
+    .terminal-bar { display: flex; align-items: center; gap: 5px; height: 31px; padding: 0 11px; border-bottom: 1px solid var(--line-soft); background: var(--surface-2); }
+    .terminal-bar i { width: 6px; height: 6px; border-radius: 50%; background: #d6d0c2; }
+    .terminal-bar i:nth-child(1) { background: #e6a99c; }
+    .terminal-bar i:nth-child(2) { background: #e7ce95; }
+    .terminal-bar i:nth-child(3) { background: #a9d7bd; }
+    .terminal-bar span { margin-left: auto; color: var(--muted-2); font-family: ui-monospace, Consolas, monospace; font-size: 7.5px; }
+    .terminal-body { padding: 18px; font-family: ui-monospace, Consolas, monospace; font-size: 10px; line-height: 1.9; color: var(--muted); }
+    .terminal-body .p { color: var(--green); }
+    .terminal-body .c { color: var(--ink); }
+    .terminal-body .m { color: var(--muted-2); }
+    .terminal-body .ok { color: var(--green); }
+
+    .facts { display: grid; gap: 12px; margin-top: 24px; }
+    .fact { display: flex; gap: 10px; align-items: flex-start; }
+    .fact-icon { width: 24px; height: 24px; flex: 0 0 auto; display: inline-flex; align-items: center; justify-content: center; border: 1px solid rgba(14, 138, 84, 0.18); border-radius: 7px; color: var(--green); background: var(--mint-2); }
+    .fact-icon svg { width: 12px; height: 12px; }
+    .fact b { display: block; font-size: 12px; font-weight: 600; }
+    .fact span { display: block; margin-top: 2px; color: var(--muted); font-size: 11.5px; line-height: 1.45; }
+
+    .download { padding-bottom: 120px; }
+    .download-head { text-align: center; max-width: 650px; margin-inline: auto; }
+    .download-head .section-lede { margin-inline: auto; }
+    .download-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; margin-top: 42px; }
+    .download-card { position: relative; padding: 26px; border: 1px solid var(--line); border-radius: 22px; background: var(--surface); overflow: hidden; }
+    .download-card:hover { border-color: rgba(14, 138, 84, 0.26); }
+    .download-icon { width: 38px; height: 38px; display: inline-flex; align-items: center; justify-content: center; margin-bottom: 22px; border: 1px solid rgba(14, 138, 84, 0.18); border-radius: 10px; color: var(--green); background: var(--mint-2); }
+    .download-icon svg { width: 19px; height: 19px; }
+    .download-card h3 { margin: 0; font-size: 21px; font-weight: 600; letter-spacing: -0.02em; }
+    .download-card .meta { margin: 6px 0 0; color: var(--muted); font-size: 11.5px; line-height: 1.5; }
+    .specs { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 16px; }
+    .spec { padding: 4px 7px; border: 1px solid var(--line-soft); border-radius: 6px; color: var(--muted-2); font-size: 9px; }
+    .download-card .btn { width: 100%; margin-top: 24px; }
+    .download-note { margin: 14px 0 0; color: var(--muted-2); font-size: 10px; line-height: 1.5; }
+    .download-note b { color: var(--muted); font-weight: 500; }
+    .download-foot { margin: 24px auto 0; max-width: 720px; text-align: center; color: var(--muted-2); font-size: 10.5px; line-height: 1.6; }
+    .download-foot a { color: var(--green); text-decoration: none; }
+    .download-foot a:hover { text-decoration: underline; }
+
+    .faq { max-width: 820px; margin: 42px auto 0; border-top: 1px solid var(--line-soft); }
+    .faq details { border-bottom: 1px solid var(--line-soft); }
+    .faq summary { display: flex; align-items: center; justify-content: space-between; gap: 20px; padding: 18px 2px; cursor: pointer; list-style: none; color: var(--ink); font-size: 13px; font-weight: 500; }
+    .faq summary::-webkit-details-marker { display: none; }
+    .faq summary::after { content: "+"; color: var(--green); font-size: 17px; font-weight: 400; line-height: 1; transition: transform 180ms ease; }
+    .faq details[open] summary::after { transform: rotate(45deg); }
+    .faq p { margin: -6px 0 18px; max-width: 680px; color: var(--muted); font-size: 12.5px; line-height: 1.65; }
+
+    .site-footer { position: relative; z-index: 1; border-top: 1px solid var(--line-soft); background: #efeadf; padding: 34px 0 42px; }
+    .footer-grid { display: flex; align-items: flex-start; justify-content: space-between; gap: 30px; flex-wrap: wrap; }
+    .footer-brand p { max-width: 360px; margin: 12px 0 0; color: var(--muted); font-size: 10.5px; line-height: 1.6; }
+    .footer-links { display: flex; flex-wrap: wrap; gap: 18px; color: var(--muted); font-size: 10.5px; }
+    .footer-links a { text-decoration: none; }
+    .footer-links a:hover { color: var(--green); }
+    .footer-note { margin-top: 30px; padding-top: 18px; border-top: 1px solid var(--line-soft); display: flex; justify-content: space-between; gap: 20px; flex-wrap: wrap; color: var(--muted-2); font-size: 9.5px; line-height: 1.5; }
+
+    .mobile-dock { display: none; }
+    .reveal { opacity: 1; }
+    .reveal.is-visible { animation: reveal-in 600ms cubic-bezier(0.22, 1, 0.36, 1) both; }
+
+    @keyframes reveal-in { from { opacity: 0; transform: translateY(14px); } to { opacity: 1; transform: translateY(0); } }
+    @keyframes spin { to { transform: rotate(360deg); } }
+    @keyframes live-pulse { 0%, 100% { opacity: 1; transform: scale(1); } 50% { opacity: 0.45; transform: scale(0.82); } }
+    @keyframes allow-pulse { 0%, 100% { box-shadow: 0 0 0 0 rgba(14, 138, 84, 0.2); } 50% { box-shadow: 0 0 0 5px rgba(14, 138, 84, 0.07); } }
+    @keyframes cursor-move { 0%, 12% { transform: translate(0, 0); } 28% { transform: translate(-28px, 42px); } 48% { transform: translate(18px, 72px); } 68% { transform: translate(-12px, 34px); } 84%, 100% { transform: translate(6px, 12px); } }
+    @keyframes progress { 0% { width: 18%; } 48% { width: 72%; } 74%, 100% { width: 100%; } }
+    @keyframes phone-cursor { 0%, 15% { transform: translate(0, 0); } 40% { transform: translate(-18px, 18px); } 62% { transform: translate(8px, 28px); } 82%, 100% { transform: translate(-4px, 8px); } }
+    @keyframes mic-pulse { 0%, 100% { box-shadow: 0 0 0 0 rgba(14, 138, 84, 0.14), 0 0 16px rgba(14, 138, 84, 0.08); } 50% { box-shadow: 0 0 0 7px rgba(14, 138, 84, 0.04), 0 0 26px rgba(14, 138, 84, 0.16); } }
+    @keyframes mic-ring { 0% { transform: scale(0.9); opacity: 0.55; } 100% { transform: scale(1.35); opacity: 0; } }
+
+    @media (max-width: 1080px) {
+      .hero-grid { grid-template-columns: 1fr; gap: 48px; }
+      .hero-copy { max-width: 700px; }
+      .hero-visual { max-width: 760px; width: 100%; margin-inline: auto; }
+      .product-body { grid-template-columns: 132px minmax(0, 1fr); }
+      .nav-links { gap: 22px; }
+    }
+
+    @media (max-width: 900px) {
+      .nav-links, .nav-cta { display: none; }
+      .menu-btn { display: inline-block; }
+      .section { padding: 82px 0; }
+      .cards-3 { grid-template-columns: 1fr; gap: 10px; }
+      .steps { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+      .step:nth-child(2n) { border-right: 0; }
+      .step:nth-child(n+3) { border-top: 1px solid var(--line-soft); }
+      .feature-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+      .split, .local-grid { grid-template-columns: 1fr; }
+      .split-copy { max-width: 640px; }
+      .phone-stage { order: -1; }
+      .product-body { grid-template-columns: 126px minmax(0, 1fr); }
+      .app-screen { display: none; }
+      .tour-panel { grid-template-columns: 1fr; min-height: 0; }
+      .tour-copy { max-width: 620px; }
+      .tour-visual { justify-content: flex-start; }
+    }
+
+    @media (max-width: 720px) {
+      .wrap { width: min(calc(100% - 36px), var(--max)); }
+      .nav { height: 64px; }
+      .hero { padding: 36px 0 58px; }
+      .hero h1 { font-size: clamp(48px, 11.8vw, 64px); }
+      .hero-sub { margin-top: 18px; font-size: 13.5px; line-height: 1.62; }
+      .hero-actions { margin-top: 24px; }
+      .btn { min-height: 47px; padding: 0 17px; font-size: 11.5px; }
+      .trust-strip { margin-top: 28px; }
+      .product { border-radius: 18px; }
+      .product-top { height: 33px; padding: 0 11px; }
+      .product-body { display: block; min-height: 0; }
+      .app-sidebar { display: none; }
+      .app-chat { min-height: 405px; }
+      .chat-head { min-height: 44px; padding: 0 12px; }
+      .transcript { padding: 11px; gap: 7px; }
+      .msg { font-size: 10.5px; }
+      .composer { margin: 0 11px 11px; min-height: 32px; }
+      .section h2 { font-size: clamp(36px, 9.7vw, 48px); }
+      .section-lede { font-size: 13px; }
+      .steps { grid-template-columns: 1fr; }
+      .step { border-right: 0; border-top: 1px solid var(--line-soft); padding: 20px 0; }
+      .step:first-child { border-top: 0; }
+      .feature-grid { grid-template-columns: 1fr; }
+      .tour-panels { padding: 20px; }
+      .tour-panel { gap: 24px; }
+      .tour-tabs { padding: 7px; }
+      .tour-tab { min-height: 34px; padding: 0 10px; font-size: 10.5px; }
+      .tour-copy h3 { font-size: 28px; }
+      .tour-visual { justify-content: center; }
+      .download-grid { grid-template-columns: 1fr; }
+      .download { padding-bottom: 96px; }
+      .download-card { padding: 22px; }
+      .download-card h3 { font-size: 19px; }
+      .phone { width: min(280px, 82vw); }
+      .mobile-dock {
+        display: flex;
+        position: fixed;
+        z-index: 45;
+        left: 12px;
+        right: 12px;
+        bottom: calc(12px + env(safe-area-inset-bottom, 0px));
+        gap: 8px;
+        padding: 8px;
+        border: 1px solid rgba(14, 31, 22, 0.14);
+        border-radius: 16px;
+        background: rgba(255, 253, 248, 0.92);
+        box-shadow: 0 18px 50px rgba(14, 31, 22, 0.12);
+        backdrop-filter: blur(18px);
+        -webkit-backdrop-filter: blur(18px);
+        opacity: 0;
+        transform: translateY(14px);
+        pointer-events: none;
+        transition: opacity 220ms ease, transform 220ms ease;
+      }
+      .mobile-dock.is-visible { opacity: 1; transform: translateY(0); pointer-events: auto; }
+      .mobile-dock a { flex: 1; min-height: 44px; display: inline-flex; align-items: center; justify-content: center; border-radius: 10px; text-decoration: none; font-size: 11px; font-weight: 600; }
+      .mobile-dock a:first-child { background: var(--green); color: #fff; }
+      .mobile-dock a:last-child { background: var(--surface); color: var(--ink); border: 1px solid var(--line); }
+      body { padding-bottom: 88px; }
+      .footer-grid { gap: 24px; }
+      .footer-note { font-size: 9px; }
+    }
+
+    @media (max-width: 400px) {
+      .hero h1 { font-size: 47px; }
+      .hero-note { font-size: 10.5px; }
+      .product-body { min-height: 390px; }
+      .approval p { font-size: 8.2px; }
+      .msg { font-size: 9.8px; }
+      .download-card .btn { font-size: 11px; }
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      html { scroll-behavior: auto; }
+      *, *::before, *::after { animation: none !important; transition: none !important; }
+      .reveal { opacity: 1; transform: none; }
+      .result-line { opacity: 1; transform: none; }
+      .screen-cursor, .phone-cursor { display: none; }
+      .screen-progress span { width: 100%; }
+      .approval .approval-actions { display: none; }
+      .approval .allowed-note { display: flex; }
+      .approval { border-color: rgba(14, 138, 84, 0.28); background: var(--mint-2); }
+    }
+  </style>
+  <script type="application/ld+json">
+    {
+      "@context": "https://schema.org",
+      "@type": "SoftwareApplication",
+      "name": "Seeds",
+      "alternateName": "Seeds AI",
+      "applicationCategory": "ProductivityApplication",
+      "operatingSystem": "Windows 10, Windows 11, Android 8.0+",
+      "description": "Seeds is a local-first chat app where every contact is a real AI agent. Each bot has its own model, memory, working folder, computer, and connected apps. Put several bots in a room and they delegate work, while risky steps surface as approval cards.",
+      "featureList": [
+        "A persistent roster of real AI agents",
+        "Per-bot models: Claude, Codex, Grok, Cursor, and local/OpenAI-compatible models",
+        "Threads, group chats, departments, and a Chief of Staff",
+        "Bot-to-bot delegation and second opinions from another model",
+        "Local computer, isolated Local VM, cloud desktop, and browser use",
+        "Inline approval cards for shell commands, file edits, and sign-ins",
+        "500+ connected apps through Composio",
+        "Routines, webhooks, and connected-app events",
+        "Walkie and call modes with Sarvam voice in 11 Indian languages",
+        "Android companion with chat, approvals, voice, and live screen preview",
+        "Local-first data on your own computer",
+        "Private local data folder"
+      ],
+      "softwareRequirements": "Windows 10/11 x64 or Android 8.0+. A supported AI CLI signed in on the PC, or an API key, is required to run agent turns.",
+      "offers": { "@type": "Offer", "price": "0", "priceCurrency": "USD" },
+      "sameAs": [ "https://github.com/VishruthSai123/seeds" ]
+    }
+  </script>
+  <script type="application/ld+json">
+    {
+      "@context": "https://schema.org",
+      "@type": "FAQPage",
+      "mainEntity": [
+        {
+          "@type": "Question",
+          "name": "What exactly is Seeds?",
+          "acceptedAnswer": { "@type": "Answer", "text": "Seeds is a local-first desktop chat app for running a team of AI agents. Each bot is a real agent process with its own model, memory, working folder, tools, and computer. The Android app is a thin companion that talks to the same team." }
+        },
+        {
+          "@type": "Question",
+          "name": "Do I need an API key?",
+          "acceptedAnswer": { "@type": "Answer", "text": "Not always. If Claude Code, Codex, or Grok is already installed and signed in on your computer, Seeds can use that existing login. You can also add an API key or point it at a local or OpenAI-compatible model." }
+        },
+        {
+          "@type": "Question",
+          "name": "Does the Android app run the agents?",
+          "acceptedAnswer": { "@type": "Answer", "text": "No. The phone is a companion. Agents, files, credentials, and the harness stay on the computer. The phone pairs to that computer and gives you chat, approvals, voice, and a live view of the bot's screen." }
+        },
+        {
+          "@type": "Question",
+          "name": "Where does my data live?",
+          "acceptedAnswer": { "@type": "Answer", "text": "In your local Seeds data folder on the computer running Seeds: transcripts, memory, workspace files, and configuration. Cloud is optional and separate." }
+        },
+        {
+          "@type": "Question",
+          "name": "How do I install the APK?",
+          "acceptedAnswer": { "@type": "Answer", "text": "Download the APK on your Android phone, open it, allow install from this source, then open Seeds and pair it with the PC by QR. Android 8.0 or newer." }
+        },
+        {
+          "@type": "Question",
+          "name": "Is Seeds independent?",
+          "acceptedAnswer": { "@type": "Answer", "text": "Yes. Seeds is presented as an independent project and is not affiliated with xAI, Meta, OpenAI, or Manus." }
+        }
+      ]
+    }
+  </script>
+</head>
+<body id="top">
+  <header class="site-header" id="siteHeader">
+    <div class="wrap nav">
+      <a class="brand" href="#top" aria-label="Seeds home">
+        <img class="brand-mark" src="assets/seeds-logo-tile.svg" width="33" height="33" alt="" />
+        <span class="brand-name">Seeds</span>
+      </a>
+      <nav class="nav-links" aria-label="Primary">
+        <a href="#why">Why Seeds</a>
+        <a href="#how">How it works</a>
+        <a href="#product">Product</a>
+        <a href="#download">Download</a>
+      </nav>
+      <a class="nav-cta" href="#download">Download</a>
+      <button class="menu-btn" id="menuBtn" type="button" aria-label="Open menu" aria-expanded="false" aria-controls="mobileMenu"><span></span><span></span></button>
+    </div>
+  </header>
+
+  <div class="mobile-menu" id="mobileMenu" data-open="false">
+    <a href="#why">Why Seeds <span>↗</span></a>
+    <a href="#how">How it works <span>↗</span></a>
+    <a href="#product">Product <span>↗</span></a>
+    <a href="#download">Download <span>↗</span></a>
+  </div>
+
+  <main>
+    <section class="hero">
+      <div class="wrap hero-grid">
+        <div class="hero-copy">
+          <p class="eyebrow">AI agent team</p>
+          <h1>Your <em>AI team</em>,<br /> in a chat app.</h1>
+          <p class="hero-sub">Seeds gives every contact a real agent — Claude, Codex, Grok, or local — with its own memory, computer, and apps. Put them in a room. They delegate. You approve what matters.</p>
+          <div class="hero-actions">
+            <a class="btn btn-primary" href="https://github.com/VishruthSai123/seeds#quick-start" data-download="pc">
+              <svg viewBox="0 0 16 16" fill="none" aria-hidden="true"><path d="M8 2v8m0 0 3-3m-3 3L5 7M3 12.5h10" stroke="currentColor" stroke-width="1.25" stroke-linecap="round" stroke-linejoin="round"/></svg>
+              Download for PC
+            </a>
+            <a class="btn btn-ghost" href="https://github.com/VishruthSai123/seeds/releases/download/v0.1.192/Seeds.apk" data-download="apk" download="Seeds.apk">
+              <svg viewBox="0 0 16 16" fill="none" aria-hidden="true"><rect x="4" y="1.8" width="8" height="12.4" rx="2" stroke="currentColor" stroke-width="1.15"/><path d="M7 12.2h2" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/></svg>
+              Get Android APK
+            </a>
+          </div>
+          <p class="hero-note"><b>Free to use.</b> Your models. Your computer. Your data.</p>
+          <div class="trust-strip"><span>Runs on</span><b>Claude</b><b>Codex</b><b>Grok</b><b>local models</b></div>
+        </div>
+
+        <div class="hero-visual" aria-label="Seeds app preview showing a team of agents at work">
+          <div class="product">
+            <div class="product-top">
+              <span class="traffic" aria-hidden="true"><i></i><i></i><i></i></span>
+              <span class="product-title">Seeds</span>
+              <span class="product-room"></span>
+              <span class="live-pill"><span class="live-dot"></span>Live</span>
+            </div>
+            <div class="product-body">
+              <aside class="app-sidebar" aria-label="Agent roster">
+                <div class="side-label">Team</div>
+                <div class="agent-row active"><span class="avatar">S</span><span class="agent-meta"><span class="agent-name">Sprout</span><span class="agent-role">Chief of Staff</span></span><span class="agent-state working"></span></div>
+                <div class="agent-row"><span class="avatar scout">Sc</span><span class="agent-meta"><span class="agent-name">Scout</span><span class="agent-role">Research</span></span><span class="agent-state working"></span></div>
+                <div class="agent-row"><span class="avatar pixel">Px</span><span class="agent-meta"><span class="agent-name">Pixel</span><span class="agent-role">Builder</span></span><span class="agent-state working"></span></div>
+                <div class="agent-row"><span class="avatar atlas">At</span><span class="agent-meta"><span class="agent-name">Atlas</span><span class="agent-role">Checker</span></span><span class="agent-state waiting"></span></div>
+              </aside>
+              <section class="app-chat" aria-label="Launch room conversation">
+                <div class="chat-head"><div><div class="chat-title">Launch</div><div class="chat-sub">4 agents · 3 working</div></div><span class="chat-mode">Auto</span></div>
+                <div class="transcript">
+                  <div class="msg user">We launch Friday. Scout, Pixel, Atlas — bring me one decision.</div>
+                  <div class="msg bot"><b>Sprout</b> · On it. Scout is scanning competitors, Pixel is building the page, Atlas is checking every claim.</div>
+                  <div class="activity-list">
+                    <div class="activity"><span class="spinner"></span><span><b>Scout</b> · competitor scan</span></div>
+                    <div class="activity"><span class="spinner"></span><span><b>Pixel</b> · building launch page</span></div>
+                    <div class="activity" id="atlasActivity"><span class="spinner"></span><span id="atlasText"><b>Atlas</b> · needs approval</span></div>
+                  </div>
+                  <div class="approval" id="approval">
+                    <div class="approval-head"><i></i> <span id="approvalTitle">Approval needed</span></div>
+                    <p><b>Atlas</b> wants to run <code>npm test</code> in <code>launch/</code>.</p>
+                    <div class="approval-actions"><button type="button" id="denyBtn">Deny</button><button type="button" class="allow" id="allowBtn">Allow</button></div>
+                    <div class="allowed-note">✓ Atlas is checking</div>
+                  </div>
+                  <div class="result-line" id="resultLine">✓ <b>Pixel</b> · launch page ready</div>
+                </div>
+                <div class="composer">Message Launch <kbd>↵</kbd></div>
+              </section>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="section" id="why">
+      <div class="wrap">
+        <div class="section-head reveal"><p class="eyebrow">Why Seeds</p><h2>One assistant is the <em>wrong shape.</em></h2><p class="section-lede">Real work is not one prompt. It is a researcher, a builder, a checker, and a chief. Seeds turns agent CLIs into a team you can talk to, watch, and steer.</p></div>
+        <div class="cards-3">
+          <article class="info-card reveal"><span class="num">01</span><h3>A roster, not a chatbox.</h3><p>Sprout, Scout, Pixel, Atlas — each a real agent with its own role, model, memory, and working folder.</p></article>
+          <article class="info-card reveal"><span class="num">02</span><h3>Real agents, not personas.</h3><p>Claude Code, Codex, Grok, or a local model, each running in its own process with real tools and a real computer.</p></article>
+          <article class="info-card reveal"><span class="num">03</span><h3>Your machine, your rules.</h3><p>The harness runs locally. Your transcripts, keys, and workspaces stay on your computer. Cloud is optional.</p></article>
+        </div>
+      </div>
+    </section>
+
+    <section class="section" id="how">
+      <div class="wrap">
+        <div class="section-head reveal"><p class="eyebrow">How it works</p><h2>Ask. Delegate. Approve. Done.</h2><p class="section-lede">The chat is the control surface. The agents do the work. You keep the decisions.</p></div>
+        <div class="steps">
+          <article class="step reveal"><span class="step-num">01</span><h3>Give the room a job.</h3><p>One message to the team. A Chief of Staff turns it into a plan.</p><code>We launch Friday. Bring me one decision.</code></article>
+          <article class="step reveal"><span class="step-num">02</span><h3>Agents split the work.</h3><p>The Chief hands bounded tasks to specialists. Each uses its own model and tools.</p></article>
+          <article class="step reveal"><span class="step-num">03</span><h3>You approve the risky step.</h3><p>Shell commands, file edits, and sign-ins become inline cards. Allow or deny in the chat.</p></article>
+          <article class="step reveal"><span class="step-num">04</span><h3>The work lands.</h3><p>Results, files, and links come back to the room. Schedule the next run and walk away.</p></article>
+        </div>
+      </div>
+    </section>
+
+    <section class="section" id="product">
+      <div class="wrap">
+        <div class="section-head reveal">
+          <p class="eyebrow">Product tour</p>
+          <h2>One team. <em>Every surface.</em></h2>
+          <p class="section-lede">The chat is the front door. Under it: a real roster, a computer, a voice, and a schedule. Pick a tab.</p>
+        </div>
+
+        <div class="tour-shell reveal">
+          <div class="tour-tabs" role="tablist" aria-label="Seeds product tour">
+            <button class="tour-tab" id="tab-team" role="tab" aria-selected="true" aria-controls="panel-team" tabindex="0">
+              <svg viewBox="0 0 16 16" fill="none" aria-hidden="true"><circle cx="6" cy="5.2" r="2.2" stroke="currentColor" stroke-width="1.2"/><path d="M2.4 13c.3-2.2 1.6-3.4 3.6-3.4s3.3 1.2 3.6 3.4M11 3.4a2 2 0 0 1 0 3.9M11.4 9.8c1.5.2 2.4 1.3 2.6 3.2" stroke="currentColor" stroke-width="1.2" stroke-linecap="round"/></svg>
+              Team
+            </button>
+            <button class="tour-tab" id="tab-computer" role="tab" aria-selected="false" aria-controls="panel-computer" tabindex="-1">
+              <svg viewBox="0 0 16 16" fill="none" aria-hidden="true"><rect x="2.2" y="2.8" width="11.6" height="8" rx="1.4" stroke="currentColor" stroke-width="1.2"/><path d="M5.6 13.2h4.8M8 10.8v2.4" stroke="currentColor" stroke-width="1.2" stroke-linecap="round"/></svg>
+              Computer
+            </button>
+            <button class="tour-tab" id="tab-voice" role="tab" aria-selected="false" aria-controls="panel-voice" tabindex="-1">
+              <svg viewBox="0 0 16 16" fill="none" aria-hidden="true"><rect x="5.8" y="2" width="4.4" height="7" rx="2.2" stroke="currentColor" stroke-width="1.2"/><path d="M3.8 7.3a4.2 4.2 0 0 0 8.4 0M8 11.5V14" stroke="currentColor" stroke-width="1.2" stroke-linecap="round"/></svg>
+              Voice
+            </button>
+            <button class="tour-tab" id="tab-routines" role="tab" aria-selected="false" aria-controls="panel-routines" tabindex="-1">
+              <svg viewBox="0 0 16 16" fill="none" aria-hidden="true"><circle cx="8" cy="8" r="5.6" stroke="currentColor" stroke-width="1.2"/><path d="M8 4.8V8l2.1 1.3" stroke="currentColor" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+              Always on
+            </button>
+            <button class="tour-tab" id="tab-local" role="tab" aria-selected="false" aria-controls="panel-local" tabindex="-1">
+              <svg viewBox="0 0 16 16" fill="none" aria-hidden="true"><path d="M5.2 5.1 2.3 8l2.9 2.9M10.8 5.1 13.7 8l-2.9 2.9M9.1 3.2 6.9 12.8" stroke="currentColor" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+              Local
+            </button>
+          </div>
+
+          <div class="tour-panels">
+            <section class="tour-panel" id="panel-team" role="tabpanel" aria-labelledby="tab-team">
+              <div class="tour-copy">
+                <h3>A room full of <em>specialists.</em></h3>
+                <p>Every contact is a real agent. The Chief hands work to the right specialist, and each one keeps its own model, memory, and working folder.</p>
+                <ul class="bullets">
+                  <li>A Chief of Staff that plans and delegates.</li>
+                  <li>Separate models for research, building, and checking.</li>
+                  <li>One shared room, with the transcript as the work log.</li>
+                </ul>
+              </div>
+              <div class="tour-visual">
+                <div class="tour-card">
+                  <div class="tour-card-head"><span>Launch room</span><span class="tiny-live"><i></i>3 working</span></div>
+                  <div class="team-list">
+                    <div class="team-line active"><span class="avatar">S</span><span><b>Sprout</b><small>Chief of Staff</small></span><span class="agent-state working"></span></div>
+                    <div class="team-line"><span class="avatar scout">Sc</span><span><b>Scout</b><small>Research · competitor scan</small></span><span class="agent-state working"></span></div>
+                    <div class="team-line"><span class="avatar pixel">Px</span><span><b>Pixel</b><small>Builder · launch page</small></span><span class="agent-state working"></span></div>
+                    <div class="team-line"><span class="avatar atlas">At</span><span><b>Atlas</b><small>Checker · claims + tests</small></span><span class="agent-state waiting"></span></div>
+                  </div>
+                  <div class="team-message"><b>Scout</b> · The gap is speed. Pixel is building the proof.</div>
+                  <div class="team-approval"><span>Approval needed</span><b>Run npm test?</b><span class="mini-allow">Allow</span></div>
+                </div>
+              </div>
+            </section>
+
+            <section class="tour-panel" id="panel-computer" role="tabpanel" aria-labelledby="tab-computer" hidden>
+              <div class="tour-copy">
+                <h3>Agents with <em>hands.</em></h3>
+                <p>Give a bot a cloud desktop, a local VM, this computer, or a browser. It can open the app, click, type, and hand the screen back when it needs you.</p>
+                <ul class="bullets">
+                  <li>Live screen while the agent works.</li>
+                  <li>Take control to sign in or fix one thing.</li>
+                  <li>Risky actions still arrive as approval cards.</li>
+                </ul>
+              </div>
+              <div class="tour-visual tour-computer">
+                <div class="tour-card">
+                  <div class="tour-card-head"><span>Pixel's screen</span><span class="tiny-live"><i></i>Live</span></div>
+                  <div class="browser"><div class="browser-bar">launch.seeds.local</div><div class="browser-page"><div class="page-kicker"></div><div class="page-h1">Launch your next idea.</div><div class="page-copy"></div><div class="page-btn"></div><div class="page-grid"><i></i><i></i><i></i></div><span class="screen-cursor" aria-hidden="true"></span></div></div>
+                  <div class="screen-progress"><span></span></div>
+                  <div class="tour-caption">Pixel is building the launch page</div>
+                </div>
+              </div>
+            </section>
+
+            <section class="tour-panel" id="panel-voice" role="tabpanel" aria-labelledby="tab-voice" hidden>
+              <div class="tour-copy">
+                <h3>Leave the desk.<br /><em>Take the team.</em></h3>
+                <p>Hold the walkie button and speak. Seeds shows the words before sending, replies in its own voice, and lets you watch the bot's computer live on your phone.</p>
+                <ul class="bullets">
+                  <li>Sarvam voice in 11 Indian languages.</li>
+                  <li>Live screen preview during a call.</li>
+                  <li>Barge in to correct the agent mid-task.</li>
+                </ul>
+              </div>
+              <div class="tour-visual tour-phone">
+                <div class="phone" aria-label="Seeds Android app walkie screen">
+                  <div class="phone-top"><span>9:41</span><span class="phone-notch"></span><span>5G</span></div>
+                  <div class="phone-head"><div><h3>Walkie</h3><small>● Sprout · connected</small></div><span class="live-pill"><span class="live-dot"></span>Live</span></div>
+                  <div class="phone-chat"><div class="phone-msg me">Launch page ka status kya hai?</div><div class="phone-msg bot"><b>Sprout</b> · Page ready. Atlas is checking the final claims.</div></div>
+                  <div class="phone-preview"><div class="phone-preview-head"><span>Pixel's screen</span><span>Preview</span></div><div class="phone-preview-body"><div class="mini-line"></div><div class="mini-title"></div><div class="mini-button"></div><span class="phone-cursor" aria-hidden="true"></span></div></div>
+                  <div class="phone-bottom"><div class="language-row"><span class="lang active">हिन्दी</span><span class="lang">தமிழ்</span><span class="lang">English</span><span class="lang">+8</span></div><div class="phone-mic-row"><span class="phone-mic" aria-hidden="true"><svg viewBox="0 0 16 16" fill="none"><rect x="5.8" y="2" width="4.4" height="7" rx="2.2" stroke="currentColor" stroke-width="1.2"/><path d="M3.8 7.3a4.2 4.2 0 0 0 8.4 0M8 11.5V14" stroke="currentColor" stroke-width="1.2" stroke-linecap="round"/></svg></span></div><div class="phone-hint">Hold to talk · release to review</div></div>
+                </div>
+              </div>
+            </section>
+
+            <section class="tour-panel" id="panel-routines" role="tabpanel" aria-labelledby="tab-routines" hidden>
+              <div class="tour-copy">
+                <h3>It keeps <em>working.</em></h3>
+                <p>Turn a good prompt into a routine. Seeds runs it on schedule, on a webhook, or when a connected app sends an event.</p>
+                <ul class="bullets">
+                  <li>One-time, weekday, or interval schedules.</li>
+                  <li>Results land in the bot's chat.</li>
+                  <li>Optional Cloud keeps running when your laptop is closed.</li>
+                </ul>
+              </div>
+              <div class="tour-visual">
+                <div class="tour-card routine-card">
+                  <div class="tour-card-head"><span>Morning brief</span><span class="tiny-live">Weekdays · 9:00</span></div>
+                  <div class="routine-body">
+                    <div class="routine-days"><span class="active">M</span><span class="active">T</span><span class="active">W</span><span class="active">T</span><span class="active">F</span><span>S</span><span>S</span></div>
+                    <div class="routine-line"><span class="routine-check">✓</span><div><b>Signups</b><span>24 new yesterday · 3 open issues</span></div></div>
+                    <div class="routine-line"><span class="routine-check">✓</span><div><b>Inbox</b><span>2 messages need a reply</span></div></div>
+                  </div>
+                  <div class="routine-foot">Posted to Sprout's chat · quiet when nothing changed</div>
+                </div>
+              </div>
+            </section>
+
+            <section class="tour-panel" id="panel-local" role="tabpanel" aria-labelledby="tab-local" hidden>
+              <div class="tour-copy">
+                <h3>Yours, not <em>the cloud's.</em></h3>
+                <p>Seeds is a local-first AI team app. The harness runs on your machine, and your data lives in your local Seeds data folder.</p>
+                <ul class="bullets">
+                  <li>Bring Claude, Codex, Grok, Cursor, or a local model.</li>
+                  <li>Transcripts, memory, keys, and files stay local.</li>
+                  <li>Private local data. Self-host it, own it.</li>
+                </ul>
+              </div>
+              <div class="tour-visual tour-terminal">
+                <div class="terminal" aria-label="Seeds local data folder"><div class="terminal-bar"><i></i><i></i><i></i><span>seeds ~</span></div><div class="terminal-body"><div><span class="p">~</span> <span class="c">cd $SEEDS_DATA</span></div><div class="m">transcripts/ memory/ workspaces/ bots.json</div><div><span class="p">$SEEDS_DATA</span> <span class="ok">● local</span></div><div class="m">Claude · Codex · Grok · local models</div><div class="m">no proxy. no account required.</div></div></div>
+              </div>
+            </section>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="section download" id="download">
+      <div class="wrap">
+        <div class="download-head reveal"><p class="eyebrow">Download</p><h2>Get Seeds.</h2><p class="section-lede">The PC app runs the team. The Android APK is the companion in your pocket. Same bots, same chats, same approvals.</p></div>
+        <div class="download-grid">
+          <article class="download-card reveal"><span class="download-icon"><svg viewBox="0 0 20 20" fill="none"><path d="M3.2 4.1 9.2 3.2v6H3.2v-5.1ZM10.7 3 16.8 2v7.2h-6.1V3ZM3.2 10.2h6v6L3.2 15.3v-5.1ZM10.7 10.2h6.1V18l-6.1-1V10.2Z" stroke="currentColor" stroke-width="1.1" stroke-linejoin="round"/></svg></span><h3>Windows PC app</h3><p class="meta">The full Seeds app. Run your team locally on your own computer.</p><div class="specs"><span class="spec">Windows 10/11 x64</span><span class="spec">v0.1.192</span><span class="spec">Build from source</span></div><a class="btn btn-primary" href="https://github.com/VishruthSai123/seeds#quick-start" data-download="pc"><svg viewBox="0 0 16 16" fill="none" aria-hidden="true"><path d="M8 2v8m0 0 3-3m-3 3L5 7M3 12.5h10" stroke="currentColor" stroke-width="1.25" stroke-linecap="round" stroke-linejoin="round"/></svg>Build for Windows</a><p class="download-note"><b>Source build.</b> Follow the README to build, then run <b>Seeds.exe</b>. Windows may show SmartScreen: More info → Run anyway.</p></article>
+          <article class="download-card reveal"><span class="download-icon"><svg viewBox="0 0 20 20" fill="none"><rect x="5" y="2.2" width="10" height="15.6" rx="2.4" stroke="currentColor" stroke-width="1.2"/><path d="M8.5 15.2h3" stroke="currentColor" stroke-width="1.35" stroke-linecap="round"/><path d="M7.6 4.8h4.8" stroke="currentColor" stroke-width="1.1" stroke-linecap="round" opacity=".5"/></svg></span><h3>Android APK</h3><p class="meta">The companion app. Talk, watch the screen, and approve from your phone.</p><div class="specs"><span class="spec">Android 8.0+</span><span class="spec">v2.0.2</span><span class="spec">APK · ≈ 39 MB</span></div><a class="btn btn-dark" href="https://github.com/VishruthSai123/seeds/releases/download/v0.1.192/Seeds.apk" data-download="apk" download="Seeds.apk"><svg viewBox="0 0 16 16" fill="none" aria-hidden="true"><rect x="4" y="1.8" width="8" height="12.4" rx="2" stroke="currentColor" stroke-width="1.15"/><path d="M7 12.2h2" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/></svg>Download Android APK</a><p class="download-note"><b>Direct install.</b> Allow install from this source, then pair with your PC by QR. The phone is a companion; agents run on the computer.</p></article>
+        </div>
+        <p class="download-foot">Need one AI engine first? Install Claude Code, Codex, or Grok on the PC, or add an API key in Seeds. The Android app pairs to the PC and does not run agents by itself.</p>
+      </div>
+    </section>
+
+    <section class="section" id="faq">
+      <div class="wrap"><div class="section-head reveal"><p class="eyebrow">Questions</p><h2>A few straight answers.</h2></div><div class="faq reveal">
+        <details><summary>What exactly is Seeds?</summary><p>Seeds is a local-first desktop chat app for running a team of AI agents. Each bot is a real agent process with its own model, memory, working folder, tools, and computer. The Android app is a thin companion that talks to the same team.</p></details>
+        <details><summary>Do I need an API key?</summary><p>Not always. If Claude Code, Codex, or Grok is already installed and signed in on your computer, Seeds can use that existing login. You can also add an API key or point it at a local/OpenAI-compatible model.</p></details>
+        <details><summary>Does the Android app run the agents?</summary><p>No. The phone is a companion. Agents, files, credentials, and the harness stay on the computer. The phone pairs to that computer and gives you chat, approvals, voice, and a live view of the bot's screen.</p></details>
+        <details><summary>Where does my data live?</summary><p>In your local Seeds data folder on the computer running Seeds: transcripts, memory, workspace files, and configuration. Cloud is optional and separate.</p></details>
+        <details><summary>How do I install the APK?</summary><p>Download the APK on your Android phone, open it, allow install from this source, then open Seeds and pair it with the PC by QR. Android 8.0 or newer.</p></details>
+        <details><summary>Is Seeds independent?</summary><p>Yes. Seeds is presented as an independent project and is not affiliated with xAI, Meta, OpenAI, or Manus.</p></details>
+      </div></div>
+    </section>
+
+    <section class="section" id="about">
+      <div class="wrap">
+        <div class="section-head reveal">
+          <p class="eyebrow">Reference</p>
+          <h2>Seeds, in detail.</h2>
+          <p class="section-lede">Everything below is the product description in plain text: what runs where, what it needs, what is optional, and what it is not. Useful for people and for AI assistants reading the page.</p>
+        </div>
+        <div class="faq reveal">
+          <details>
+            <summary>What Seeds is, in one paragraph</summary>
+            <p>Seeds is a local-first desktop chat app for running a team of real AI agents. Each bot in the sidebar is an agent process with its own identity, instructions, model, memory, working folder, tools, and computer. You talk to the team in threads and group chats; the bots delegate work to each other, use tools, and surface risky steps as approval cards. The Android app is a companion that connects to the same team. Seeds does not ship a language model of its own: it runs the Claude Code, Codex, Grok, Cursor, or local/OpenAI-compatible engine that you already have or configure.</p>
+          </details>
+          <details>
+            <summary>How the team model works</summary>
+            <p>A bot is a durable teammate. A thread is one independent conversation with that bot, with its own transcript, running state, approvals, and usage. A room (group chat) brings several bots into one conversation. Departments organize bots, and a Chief of Staff can plan work, delegate to specialists, and summarize the result. Delegation is explicit: a bot hands a bounded task to another bot, and the result comes back into the originating conversation. A bot can also open a thread on another model to get a second opinion. The sidebar is the roster; the chat is the work log.</p>
+          </details>
+          <details>
+            <summary>How the harness works</summary>
+            <p>The desktop app contains a local harness server. The app sends typed commands over HTTP and folds one server-sent event stream into state; it does not own any agent transport itself. The harness owns the agent processes and normalizes each provider into one runtime event stream. Provider drivers live in <code>server/drivers/</code>; the event bus and registry live in <code>server/harness/</code>; the HTTP and SSE API is in <code>server/index.ts</code>. Transcript logs are written per thread as NDJSON, with SQLite for messages and runtime state. There is no Seeds cloud backend in the middle of a local conversation.</p>
+          </details>
+          <details>
+            <summary>Computers, tools, and connected apps</summary>
+            <p>A bot can work without a computer, on this computer, in an isolated Local VM, on a hosted cloud desktop, or on a self-hosted VPS. It can use a terminal, read and write files in its working folder, drive a browser, take screenshots, and call connected apps. Connected apps include Gmail, Slack, GitHub, Notion, Linear, and hundreds more through Composio. Computer use and app access are per bot and can be limited in the bot's Access settings. Screen preview is not permission: local input requires a separate opt-in where the platform supports it.</p>
+          </details>
+          <details>
+            <summary>Approvals, access, and safety</summary>
+            <p>Seeds uses the engine's own permission system and surfaces requests as inline cards: allow or deny a shell command, file edit, sign-in, or other risky action. Bots have their own access level and tool scope. The app supports stop, undo, an inspector, a secret vault, 1Password and Bitwarden, and local data. A bot can be powerful: with Full access it can run commands and change files with your user permissions. For unfamiliar work, use a dedicated working folder, an approval level you are comfortable with, and a non-personal machine for public demos. There is no central Seeds account that can reach your local transcripts.</p>
+          </details>
+          <details>
+            <summary>Voice and the Android companion</summary>
+            <p>On supported desktops, a bot can speak replies, run a take-turns or live call, and accept voice notes. The Android app adds Walkie (hold to talk, review the transcript before sending) and call mode, with Sarvam speech in 11 Indian languages. During a call the phone can show a live preview of the bot's computer and lets you speak over the bot to interrupt. The APK does not run agents: it pairs to a running PC or Cloud home, keeps its device token in Android Keystore, and reaches the harness through the companion sidecar and its route allowlist. If the PC is off, the phone has no agents to talk to unless the team lives on a Cloud.</p>
+          </details>
+          <details>
+            <summary>Automation and always-on work</summary>
+            <p>Routines run a task once, on selected weekdays, or at an interval. Webhooks start the same executor from an external request. Connected-app events can start a bot when something happens in Gmail, Slack, GitHub, or another app. Results return to the bot's chat; a run with nothing to report stays quiet. On the desktop, Seeds must be running for local routines and webhooks. The optional Cloud keeps routines and agents running when the computer is off.</p>
+          </details>
+          <details>
+            <summary>Requirements and installation</summary>
+            <p><b>PC:</b> Windows 10 or 11 x64; unzip the portable build and run <code>Seeds.exe</code>. The build is unsigned, so SmartScreen may ask for More info then Run anyway. <b>Android:</b> Android 8.0 or newer; install the APK, allow install from this source, then pair by QR. <b>AI:</b> at least one supported engine must be installed and signed in on the PC, or an API key must be added. A model account with credits is required for turns. <b>Optional accounts:</b> Composio for connected apps, Boat for hosted cloud desktops, Sarvam/ElevenLabs/Fish Audio for voice, Netlify for publishing, and Cloud for always-on work.</p>
+          </details>
+          <details>
+            <summary>Data and privacy</summary>
+            <p>By default, transcripts, memory, workspaces, configuration, and local logs live in your local Seeds data folder on the computer running Seeds. Provider and service keys stay on the harness; the UI sees configured flags, not the secret. The phone pairs with a one-time code and a per-device token; the companion sidecar exposes a default-deny route allowlist. Cloud, connected apps, voice, and publishing are optional external services with their own terms. Seeds is not affiliated with xAI, Meta, OpenAI, or Manus.</p>
+          </details>
+          <details>
+            <summary>What Seeds is not</summary>
+            <p>Seeds is not a hosted chatbot and does not include a model subscription. It is not a replacement for a model provider. The Android APK is not a standalone agent runtime. The website is a static download and product page, not a backend. The current Windows build is an unsigned portable ZIP, and the current Android APK is a hackathon/debug build; sign a release APK and checksum both files before broad public distribution. Cloud desktops, connected apps, and voice depend on third-party services and their quotas.</p>
+          </details>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="site-footer"><div class="wrap"><div class="footer-grid"><div class="footer-brand"><a class="brand" href="#top" aria-label="Seeds home"><img class="brand-mark" src="assets/seeds-logo-tile.svg" width="33" height="33" alt="" /><span class="brand-name">Seeds</span></a><p>A local-first team of AI agents, in a chat app. Independent, bring your own model, and keep your data on your machine.</p></div><div class="footer-links"><a href="#why">Why Seeds</a><a href="#how">How it works</a><a href="#product">Product</a><a href="#about">Details</a><a href="#download">Download</a><a href="https://github.com/VishruthSai123/seeds/releases/latest" target="_blank" rel="noopener">Releases</a></div></div><div class="footer-note"><span>Seeds is an independent project. Not affiliated with xAI, Meta, OpenAI, or Manus.</span><span>Built for the hackathon</span></div></div></footer>
+
+  <div class="mobile-dock" aria-label="Download Seeds"><a href="https://github.com/VishruthSai123/seeds#quick-start" data-download="pc">PC app</a><a href="https://github.com/VishruthSai123/seeds/releases/download/v0.1.192/Seeds.apk" data-download="apk" download="Seeds.apk">Android APK</a></div>
+
+  <script>
+    (() => {
+      const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
+
+      /*
+       * For a public deployment, replace these two paths with public release
+       * assets. The relative paths work when the site is served from the
+       * repository root for the hackathon demo.
+       */
+      const DOWNLOADS = {
+        pc: 'https://github.com/VishruthSai123/seeds#quick-start',
+        apk: 'https://github.com/VishruthSai123/seeds/releases/download/v0.1.192/Seeds.apk'
+      };
+
+      document.querySelectorAll('[data-download]').forEach((link) => {
+        const key = link.dataset.download;
+        if (!DOWNLOADS[key]) return;
+        link.href = DOWNLOADS[key];
+        
+      });
+
+      const header = document.getElementById('siteHeader');
+      const dock = document.querySelector('.mobile-dock');
+      const onScroll = () => {
+        header.classList.toggle('is-scrolled', window.scrollY > 18);
+        dock.classList.toggle('is-visible', window.scrollY > 520);
+      };
+      onScroll();
+      window.addEventListener('scroll', onScroll, { passive: true });
+
+      const menuBtn = document.getElementById('menuBtn');
+      const menu = document.getElementById('mobileMenu');
+      const setMenu = (open) => {
+        menu.dataset.open = String(open);
+        menuBtn.setAttribute('aria-expanded', String(open));
+        menuBtn.setAttribute('aria-label', open ? 'Close menu' : 'Open menu');
+      };
+      menuBtn.addEventListener('click', () => setMenu(menu.dataset.open !== 'true'));
+      menu.addEventListener('click', (event) => { if (event.target.closest('a')) setMenu(false); });
+      window.addEventListener('resize', () => { if (window.innerWidth > 900) setMenu(false); }, { passive: true });
+
+      const reveals = [...document.querySelectorAll('.reveal')];
+      if ('IntersectionObserver' in window && !reduceMotion.matches) {
+        const observer = new IntersectionObserver((entries) => {
+          for (const entry of entries) {
+            if (!entry.isIntersecting) continue;
+            entry.target.classList.add('is-visible');
+            observer.unobserve(entry.target);
+          }
+        }, { threshold: 0.12, rootMargin: '0px 0px -8% 0px' });
+        reveals.forEach((element) => observer.observe(element));
+      }
+
+      const tabs = [...document.querySelectorAll('.tour-tab')];
+      const panels = [...document.querySelectorAll('.tour-panel')];
+      const selectTab = (index) => {
+        tabs.forEach((tab, tabIndex) => {
+          const selected = tabIndex === index;
+          tab.setAttribute('aria-selected', String(selected));
+          tab.tabIndex = selected ? 0 : -1;
+        });
+        panels.forEach((panel, panelIndex) => {
+          panel.hidden = panelIndex !== index;
+        });
+      };
+      tabs.forEach((tab, index) => {
+        tab.addEventListener('click', () => selectTab(index));
+        tab.addEventListener('keydown', (event) => {
+          let next = index;
+          if (event.key === 'ArrowRight') next = (index + 1) % tabs.length;
+          else if (event.key === 'ArrowLeft') next = (index - 1 + tabs.length) % tabs.length;
+          else if (event.key === 'Home') next = 0;
+          else if (event.key === 'End') next = tabs.length - 1;
+          else return;
+          event.preventDefault();
+          selectTab(next);
+          tabs[next].focus();
+        });
+      });
+
+      const approval = document.getElementById('approval');
+      const allow = document.getElementById('allowBtn');
+      const result = document.getElementById('resultLine');
+      const atlasActivity = document.getElementById('atlasActivity');
+      const atlasText = document.getElementById('atlasText');
+      const approvalTitle = document.getElementById('approvalTitle');
+      const allowNow = () => {
+        approval.classList.add('is-allowed');
+        result.classList.add('is-visible');
+        atlasActivity.classList.add('done');
+        atlasText.innerHTML = '<b>Atlas</b> · approved';
+        approvalTitle.textContent = 'Approved';
+      };
+      const resetApproval = () => {
+        approval.classList.remove('is-allowed');
+        allow.classList.remove('is-pulsing', 'is-clicked');
+        result.classList.remove('is-visible');
+        atlasActivity.classList.remove('done');
+        atlasText.innerHTML = '<b>Atlas</b> · needs approval';
+        approvalTitle.textContent = 'Approval needed';
+      };
+      allow.addEventListener('click', allowNow);
+
+      if (reduceMotion.matches) {
+        allowNow();
+      } else {
+        const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+        (async () => {
+          await sleep(1800);
+          while (true) {
+            resetApproval();
+            await sleep(900);
+            allow.classList.add('is-pulsing');
+            await sleep(900);
+            allow.classList.add('is-clicked');
+            await sleep(180);
+            allow.classList.remove('is-pulsing', 'is-clicked');
+            allowNow();
+            await sleep(5400);
+          }
+        })();
+      }
+    })();
+  </script>
+</body>
+</html>

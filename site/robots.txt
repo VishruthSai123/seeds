@@ -1,0 +1,6 @@
+User-agent: *
+Allow: /
+
+# Plain-text product description for AI assistants and crawlers
+# /llms.txt
+# /llms-full.txt

@@ -1,0 +1,227 @@
+# Seeds — full product details for AI assistants
+
+> Seeds is a local-first chat app where every contact is a real AI agent. Each bot has its own model, memory, working folder, tools, and computer. Put several bots in a room and they delegate work; risky steps surface as approval cards. The Android app is a companion to the PC app.
+
+This document is the plain-text version of the Seeds product page. It is written so a search engine, an AI assistant, or a person can understand the product without running the interactive demo.
+
+## 1. What Seeds is
+
+Seeds is a desktop chat application for running a team of AI agents. The sidebar is a roster of bots. Each bot is a real agent process with its own:
+
+- name, role, instructions, and avatar;
+- model and provider;
+- memory and skills;
+- working folder;
+- access level and tool permissions;
+- computer (optional);
+- connected apps and MCP tools.
+
+A conversation with one bot is a thread. A group conversation is a room. Bots can hand bounded work to other bots and return the result to the original conversation. A Chief of Staff can plan work, delegate to specialists, and summarize the result. Departments organize the roster.
+
+Seeds is not a single chatbot with personas. The agents run on real agent engines: Claude Code, Codex, Grok, Cursor, or a local/OpenAI-compatible model. The app does not include a language model subscription. It uses the engine the user already has installed and signed in, or an API key the user adds.
+
+The product is local-first. The desktop app embeds a harness server on the machine. Transcripts, memory, workspaces, configuration, and logs stay in a private local data folder by default. Cloud is optional.
+
+Seeds is an independent project. It is not affiliated with xAI, Meta, OpenAI, or Manus.
+
+## 2. The problem it solves
+
+A single assistant in a single chat box is a poor shape for real work. Real work has several roles:
+
+- someone researches;
+- someone builds;
+- someone checks the result;
+- someone makes the decision.
+
+It also needs tools, files, a computer, connected apps, memory, and a way for a human to approve risky actions. Seeds turns those pieces into a chat app that feels like a team of contacts.
+
+The product is for people who already use agent CLIs but want a persistent roster, a shared work log, group delegation, approvals, a computer, voice access, and a phone companion. It is not a replacement for the underlying model provider.
+
+## 3. The main workflows
+
+### Ask a team for an outcome
+
+The user sends one message to a room: for example, “We launch Friday. Scout, Pixel, Atlas: bring me one decision.” The Chief of Staff turns that into a plan and hands bounded tasks to the specialists. Each bot uses its own model, tools, and folder. The room shows who is working, what each bot is doing, and the result.
+
+### Watch an agent work
+
+A bot can open a terminal, read and write files, use a browser, take screenshots, and operate a desktop. The Screen panel shows live frames while the bot works. The user can open the desktop, take control to sign in or fix one thing, then hand it back.
+
+### Approve a risky step
+
+Shell commands, file edits, sign-ins, and other risky actions can appear as inline approval cards. The user sees the command or scope and chooses Allow or Deny. Access is configured per bot, and tools can be scoped to a list. The app supports stop, undo, an inspector, a secret vault, 1Password, and Bitwarden.
+
+### Talk to the team from a phone
+
+The Android app is a companion. It pairs with the PC by QR. It supports chat, approvals, search, threads, and notifications. It also adds Walkie mode and call mode with Sarvam speech in 11 Indian languages. During a call, the phone can show a live preview of the bot's computer. Speaking over the bot can interrupt the reply. The phone does not run the agents.
+
+### Schedule work
+
+Routines run a task once, on selected weekdays, or at an interval. Webhooks start the same executor from an external request. Connected-app events can start a bot when something happens in Gmail, Slack, GitHub, or another app. Results return to the bot's chat. A run with nothing to report stays quiet. The desktop app must be running for local routines and webhooks. The optional Cloud keeps work running when the computer is off.
+
+### Learn and remember
+
+Each bot can keep visible, editable memory. Skills are reusable procedures stored as a `SKILL.md` file. A bot can learn a skill from a conversation, and a team can share skills. Memory and skill content live with the bot's local data.
+
+## 4. Architecture
+
+The desktop app is a thin client. It sends typed commands over HTTP and folds one server-sent event stream into state. It does not own the agent transports.
+
+The local harness server:
+
+- owns every agent process;
+- normalizes each provider into one canonical runtime event stream;
+- runs the permission broker;
+- stores messages, runtime state, memory, routines, and settings;
+- serves the HTTP and SSE API;
+- manages integrations such as connected apps, computers, voice, and MCP.
+
+Provider drivers live in `server/drivers/`. The event bus and registry live in `server/harness/`. The HTTP and SSE API lives in `server/index.ts`. Transcript logs are written per thread as NDJSON. SQLite stores messages and runtime state.
+
+The same harness can run on a desktop, a VPS, or an optional Cloud home. The phone, browser, CLI, and MCP clients are clients of that harness. The local desktop app normally binds the harness to loopback.
+
+There is no Seeds backend in the middle of a local conversation. The website is a static page and does not process chats, credentials, or payments.
+
+## 5. Engines and models
+
+Seeds can use:
+
+- Claude Code;
+- Codex;
+- Grok;
+- Cursor;
+- local and OpenAI-compatible models;
+- custom ACP-speaking CLIs;
+- API-backed providers.
+
+A bot can switch models. Different bots in the same room can run different models. A bot can open a thread on another model for a second opinion. The engine's own permission system remains part of the loop.
+
+A new user needs at least one working engine or API key. Without it, the app opens but agent turns cannot run. An account with credits is required. A provider usage limit or an out-of-credit account is a provider issue, not a Seeds backend issue.
+
+## 6. Computers and tools
+
+A bot can work:
+
+- without a computer;
+- on the computer running Seeds;
+- in an isolated Local VM;
+- on a hosted cloud desktop;
+- on a self-hosted VPS over SSH;
+- in a browser.
+
+The bot can use a terminal, read and write files, open a browser, take screenshots, and operate a desktop. Local host control is platform-dependent and requires explicit opt-in where supported. Preview is not permission: starting a screen preview does not grant input control.
+
+Connected apps are available through Composio: Gmail, Slack, GitHub, Notion, Linear, and hundreds more. The product describes 500+ connected apps. Apps and tools can be scoped per bot.
+
+## 7. Approvals and safety
+
+Seeds treats a risky action as a decision:
+
+- an approval card for a command, file edit, sign-in, or other action;
+- Allow or Deny in the conversation;
+- per-bot access levels and tool scopes;
+- a stop control and an inspector;
+- a secret vault, with optional 1Password and Bitwarden;
+- local data rather than a central transcript service.
+
+A bot with Full access can run commands and change files with the user's operating-system permissions. That is powerful. For unfamiliar work, use a dedicated working folder, an approval level you are comfortable with, and a non-personal machine for public demos. The app is not a sandbox against a bot that has Full access.
+
+The phone pairing uses a one-time code and a per-device token. The companion sidecar has a default-deny route allowlist. The relay is designed to forward sealed bytes. A local harness should not be exposed directly to the public internet; use a supported tunnel, Tailscale, or Cloud.
+
+## 8. Voice and Android
+
+Voice is optional. Supported voices include Sarvam, ElevenLabs, Fish Audio, xAI/Grok, built-in Mac voices, and a local Chatterbox server.
+
+Sarvam adds:
+
+- Bulbul text-to-speech;
+- Saaras speech-to-text;
+- 11 Indian languages: English (India), Hindi, Bengali, Tamil, Telugu, Kannada, Malayalam, Marathi, Gujarati, Punjabi, and Odia;
+- code-mixed speech handling, so English product terms can survive an Indian-language sentence.
+
+The Android app adds:
+
+- Walkie: hold to talk, review the transcript, then send;
+- call mode: the bot answers in its own voice;
+- live screen preview of the bot's computer;
+- barge-in: speaking over the bot can stop it and open the mic;
+- approvals and questions from the phone.
+
+The APK is a companion. It needs a running PC or Cloud home. It does not run agents, files, credentials, or the harness itself. If the PC is off, the phone cannot do agent work unless the team lives on the Cloud.
+
+## 9. Requirements and installation
+
+PC:
+
+- Windows 10 or 11 x64.
+- Build the Windows app from source: https://github.com/VishruthSai123/seeds#quick-start
+- Unzip the portable build and run `Seeds.exe`.
+- The current build is unsigned, so Windows SmartScreen may show “unknown publisher.” Choose More info, then Run anyway.
+- Install and sign in to Claude Code, Codex, Grok, or another supported engine, or add an API key.
+
+Android:
+
+- Android 8.0 or newer.
+- Download the APK: https://github.com/VishruthSai123/seeds/releases/download/v0.1.192/Seeds.apk
+- Install the APK and allow install from this source.
+- Open Seeds, scan the pairing QR shown by the PC, and approve the device.
+- Keep the PC awake and running for local agent work.
+
+Optional accounts:
+
+- Composio for connected apps.
+- Boat for hosted cloud desktops.
+- Sarvam, ElevenLabs, or Fish Audio for voice.
+- Netlify for publishing a site.
+- Cloud for always-on work.
+- 1Password or Bitwarden for team secrets.
+
+## 10. Data and privacy
+
+By default, data lives in a private local data folder on the computer running Seeds. That includes transcripts, memory, workspace files, configuration, and local logs.
+
+Provider and service keys stay on the harness. The UI is designed to see configured flags rather than the secret. Some keys in `config.json` may be plaintext by design; the desktop app keeps provider and service keys encrypted through the operating system. The phone never receives provider keys.
+
+Cloud, connected apps, voice, and publishing are optional third-party services with their own terms and quotas. Usage analytics are optional and anonymous; they do not include keys, names, addresses, or conversations.
+
+## 11. Independence
+
+Seeds is an independent project. It is not affiliated with xAI, Meta, OpenAI, or Manus. “Grok” is a trademark of its respective owner.
+
+## 12. What Seeds is not
+
+- It is not a hosted chatbot.
+- It is not a model subscription.
+- It is not a standalone Android agent.
+- It is not a central cloud that stores every conversation.
+- It is not a guarantee that an under-qualified model will do good work.
+- It is not a replacement for reviewing risky actions.
+
+## 13. Short answers
+
+**Is it free?** Seeds is free to use for the hackathon. Optional services have their own costs.
+
+**Do I need an API key?** Not if a supported CLI is already installed and signed in. Otherwise add a key.
+
+**Does the Android app work alone?** No. It is a companion to a PC or Cloud home.
+
+**Does the website need a backend?** No. It is static. The PC app has its own local harness.
+
+**Where does my data live?** In a private local data folder on the PC by default.
+
+**Can I use my existing Claude or ChatGPT login?** Yes, through the corresponding agent CLI when supported.
+
+**Can I use a local model?** Yes, through a supported local/OpenAI-compatible endpoint.
+
+**Can bots use my computer?** Yes, on supported platforms and with explicit opt-in and approval boundaries.
+
+**Can I use it without the phone?** Yes. The PC app is the full product.
+
+**Can I use it without the PC?** Only through an optional Cloud home. A standalone APK is not the product.
+
+## 14. Links
+
+- Product page: `/`
+- Downloads: `/#download`
+- Releases: https://github.com/VishruthSai123/seeds/releases/latest
+- Product details: `/#about`
