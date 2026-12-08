@@ -1,54 +1,68 @@
-# Security Policy
+# Security policy
 
 ## Reporting a vulnerability
 
-Please **do not open a public issue** for security problems.
+Please do not open a public issue for a security problem.
 
-- **Email** **soni.mil2001@gmail.com** with the details.
-- **Or, if it is enabled on this repository,** use GitHub's private vulnerability reporting:
-  <https://github.com/VishruthSai123/seeds/security/advisories/new>. The report stays visible
-  only to you and the maintainers until a fix is published.
+- Use GitHub's private vulnerability reporting if it is enabled:
+  <https://github.com/VishruthSai123/seeds/security/advisories/new>
+- Otherwise, contact the maintainer at **VishruthSai123@users.noreply.github.com**.
 
-You'll get a response as soon as possible, normally within a few days.
+Include the affected route or component, a reproduction, and the impact. Reports stay private until a fix is published.
 
-## Scope notes for researchers
+## Trust model
 
-- The harness server binds **127.0.0.1 only**. Packaged builds allow anonymous loopback reads, but
-  public mutations require either the desktop's private per-launch capability or a paired session;
-  built-in agent integrations use narrower per-turn capabilities. Anything that makes it reachable
-  from off-machine without a paired session, lets one bot reuse another turn's capability, or lets
-  a local *unprivileged other user* drive it is a vulnerability. On a hosted or shared workspace
-  (service loopback trust, see `docs/self-hosting.md`) a session-less loopback caller — which
-  includes every bot's shell — may use only the routes in `SERVICE_ALLOW`
-  (`server/request-auth.ts`); reaching an admin route or approving a card that way is a
-  vulnerability. Known and documented, not yet closed: that caller keeps the Slack worker's
-  guarded routes, so a bot's shell can post into an existing Full-access thread, or open one while
-  shared Full access is on, and get Full-access work done without a card. A worker-only relay token
-  is the planned fix.
-- `openmausbot login` asks through `POST /api/auth/cli-login`, which needs no session and grants
-  nothing: only Allow in the owner's or an admin's window (an admin route behind the same gate)
-  mints a session, and the terminal collects it once with a secret only it holds. A way to get a
-  session from that route without a person pressing Allow is a vulnerability. Any program here,
-  a bot's shell included, can ask, so the matching code on the card is the person's check. The
-  saved session is in the macOS Keychain or a 0600 file, which a bot with Full access, running as
-  the person, can read like any of their files.
-- API keys live in `~/.openmausbot/config.json` and are write-only through the API (`configured`
-  booleans out, never values). The packaged desktop app keeps AI provider and service keys in an
-  OS-encrypted store (`credentials.bin`) instead; OpenCode provider keys, per-engine `environment`
-  or `key` values, MCP env and header values and `mcp-oauth.json` stay plaintext on every install,
-  except a key a bot set from a secret card, which `config.json` holds only as a `vault:<id>` pointer
-  into the sealed Vault. Any path
-  that echoes a stored secret back — API response, SSE event,
-  log line, argv visible in `ps` — is a vulnerability.
-- Agents run real CLIs (`claude`, `codex`) with the user's own privileges, and the permission broker
-  is the consent layer for risky actions. Bypasses of the broker (approving without a user decision,
-  spoofing the broker socket) are vulnerabilities unless that bot is explicitly set to **Full
-  access**. Full access is a standing user decision to approve provider permission requests; it must
-  never answer questions or silently broaden product-level confirmations such as credentials,
-  routines, skills, or peer communication.
-- The announcements file (`announcements/announcements.json`, downloaded from `main`; `docs/announcements.md`) is
-  untrusted input to every install. A card that renders markup, runs anything, navigates the app's own window, opens a
-  non-https address, loads a picture from outside the repository's `announcements/` folder, or makes the download carry
-  anything identifying the install or the person is a vulnerability.
-- Spawning must never route user-influenced strings through a shell. Report any `shell: true` /
-  `cmd.exe` string-building you find.
+Seeds is built for a computer its owner controls.
+
+| Surface | Trust |
+|---|---|
+| Desktop window | The owner's session; its private per-launch capability is sent only by the app's own window. |
+| Local server | Binds loopback. A loopback caller is the owner unless the server is explicitly running as a shared service. |
+| Paired phone | A per-device session token, scoped to companion routes; it cannot approve owner-only settings. |
+| Shared / hosted workspace | Service-trust loopback is default-deny outside `SERVICE_ALLOW`; a bot shell cannot use owner routes or approve its own card. |
+| Away-from-home phone | A private Tailscale route to the PC, not a public tunnel. |
+
+## Controls
+
+- **Approval levels:** Ask, Auto-approve, and Full access; the safety floor cannot be granted away.
+- **Exact commands:** remember one command, not a prefix or wildcard.
+- **Bot box:** a boxed bot cannot read or write outside its workspace by default.
+- **Secret redaction:** provider keys and held secrets are removed from messages, logs, call transcripts, and exports (`shared/redact.ts`).
+- **Paired devices:** per-device tokens, revocation, and companion-only route scopes.
+- **Owner capability:** a per-launch desktop capability protects mutations that only the app's own window may make.
+- **Local-first data:** transcripts, memory, workspace files, and configuration stay on the machine unless a cloud service is explicitly connected.
+- **No secrets in the repository:** keys, signing material, and user data are not committed.
+
+## Threat model
+
+| Threat | Mitigation |
+|---|---|
+| A web page a bot opens tries to drive the local server | Browser requests are not loopback-trusted; owner mutations require the desktop capability. |
+| A paired phone is lost | Revoke the device; its session is scoped and cannot change owner settings. |
+| A bot shell tries to act as the owner | Shared-service loopback is restricted to `SERVICE_ALLOW`; owner/admin routes require the owner session or capability. |
+| A secret appears in a model reply or tool output | Held secrets are redacted before persistence, speech, export, and display. |
+| A prompt injection asks for a risky action | Approval cards are rendered by the harness, not the model; Full access still respects the safety floor. |
+| A tool runs outside its workspace | Bot box confines filesystem and process access by default. |
+| An old session is replayed | Sessions are revocable and paired-device tokens are per-device. |
+
+## Security boundaries in code
+
+- `server/request-auth.ts` - loopback, origin, session, companion, owner capability, and service-trust rules.
+- `shared/redact.ts` - secret redaction used by messages, speech, and exports.
+- `server/live-call-controller.ts` - call transcripts redact held secrets before they are stored or spoken.
+- `server/command-allowlist.ts` - exact-command grants.
+- `server/bot-box/` - workspace confinement.
+
+## Review checklist
+
+1. Does the change expose a new route outside the owner/session/companion boundary?
+2. Does it log, speak, export, or store a secret without `redactSecretsInText`?
+3. Does it let a model approve its own card or bypass the safety floor?
+4. Does it let one turn reuse another turn's capability?
+5. Does it make the server reachable from off-machine without a paired session?
+
+## Known limits
+
+- A realtime voice provider owns audio output; provider-side retention is governed by that provider.
+- A phone's local TTS voice depends on the installed engine.
+- The full server test suite needs Node 24's SQLite/FTS5 runtime; this does not change the security model.

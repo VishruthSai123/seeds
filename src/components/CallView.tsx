@@ -853,13 +853,15 @@ function Call({ bot }: { bot: Bot }) {
         {task?.title && task.title !== bot.name && (
           <div className="max-w-[360px] text-[12px] text-ink-secondary">{task.title}</div>
         )}
-        <div className="flex items-center gap-2 text-[14px] text-ink-secondary">
-          {(busyHere || phase === "sending") && <Loader2 size={13} className="animate-spin" />}
-          {status}
+        <div role="status" aria-live="polite" aria-atomic="true" className="flex flex-col items-center gap-1.5">
+          <div className="flex items-center gap-2 text-[14px] text-ink-secondary">
+            {(busyHere || phase === "sending") && <Loader2 size={13} className="animate-spin" aria-hidden="true" />}
+            {status}
+          </div>
+          {busyHere && step && phase !== "speaking" && (
+            <div className="max-w-[420px] text-[12px] text-ink-tertiary">{step}</div>
+          )}
         </div>
-        {busyHere && step && phase !== "speaking" && (
-          <div className="max-w-[420px] text-[12px] text-ink-tertiary">{step}</div>
-        )}
       </div>
 
       <div className="min-h-[3.5rem] max-w-[560px] px-6 text-center text-[15px] leading-relaxed text-ink">

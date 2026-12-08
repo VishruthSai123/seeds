@@ -51,6 +51,9 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -389,6 +392,7 @@ internal fun CallScreen(bot: Bot, onDismiss: () -> Unit) {
                         text = if (listening && busy) "${current.name} is working…" else CallRules.phaseText(phase, current.name),
                         style = MaterialTheme.typography.bodyMedium,
                         color = secondaryTint,
+                        modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
                     )
                     if (busy && step?.isNotBlank() == true && phase != CallPhase.SPEAKING) {
                         Text(
@@ -397,7 +401,9 @@ internal fun CallScreen(bot: Bot, onDismiss: () -> Unit) {
                             color = secondaryTint.copy(alpha = 0.75f),
                             textAlign = TextAlign.Center,
                             maxLines = 2,
-                            modifier = Modifier.padding(horizontal = 32.dp),
+                            modifier = Modifier
+                                .padding(horizontal = 32.dp)
+                                .semantics { liveRegion = LiveRegionMode.Polite },
                         )
                     }
                     sentNote?.let {

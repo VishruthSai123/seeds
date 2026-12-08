@@ -1,19 +1,19 @@
 <div align="center">
 
-<img src="brand/seeds-readme-banner.png" alt="Seeds — your own team of AI agents, in a chat app" width="100%" />
+<img src="brand/seeds-readme-banner.png" alt="Seeds - your own team of AI agents, in a chat app" width="100%" />
 
 **Your own team of AI agents, in a chat app.**
 
-Local-first · bring your own model · desktop + Android companion · voice calls that describe what is actually happening
+Local-first · bring your own model · desktop + Android companion · voice calls that describe real actions
 
 ![TypeScript](https://img.shields.io/badge/TypeScript-strict-3178C6?logo=typescript&logoColor=white)
 ![React](https://img.shields.io/badge/React-19-61DAFB?logo=react&logoColor=black)
 ![Electron](https://img.shields.io/badge/Electron-desktop-2B2E3A?logo=electron&logoColor=9FEAF9)
 ![Android](https://img.shields.io/badge/Android-companion-3DDC84?logo=android&logoColor=white)
 ![License](https://img.shields.io/badge/license-Apache--2.0-blue)
-![Hackathon](https://img.shields.io/badge/hackathon-2026-8A2BE2)
+[![Quality](https://github.com/VishruthSai123/seeds/actions/workflows/quality.yml/badge.svg)](https://github.com/VishruthSai123/seeds/actions/workflows/quality.yml)
 
-[Quick start](#quick-start) · [How it works](#how-it-works) · [Screenshots](#screenshots) · [Security](#security-model) · [License](#license-and-attribution)
+[Evaluation guide](EVALUATION.md) · [Architecture](ARCHITECTURE.md) · [Code map](CODE_MAP.md) · [Testing](TESTING.md) · [Accessibility](ACCESSIBILITY.md) · [Security](SECURITY.md) · [Live site](https://seeds-ai.vercel.app/)
 
 </div>
 
@@ -27,67 +27,53 @@ Put several bots in a room and they become a team: one researches, one builds, o
 
 The Android app is the companion in your pocket: the same bots, chats, calls, approvals, and live computer view, paired to the PC.
 
-> Seeds is an independent project.
+## The hackathon feature: truthful call narration
 
-## Screenshots
+During a call, Seeds speaks the assistant's **own pre-tool sentence** for the action it is about to take. There is no extra model call, no canned progress loop, and no generic "working on it" line.
 
-<img src="docs/assets/readme/01-desktop.png" alt="Seeds desktop app with an agent working in a clean conversation" width="100%" />
+- The server extracts the sentence from the assistant text that streams before a tool call.
+- It attaches that sentence to the tool activity as `narration`.
+- The call speaks it once, at the action, then reads the real terminal answer.
+- A second tool with no new sentence stays silent.
+- Result sentences, URLs, commands, JSON, and leaked secrets are rejected.
+- Phone and desktop use the same field, so chat and voice stay synchronized.
 
-<sub><b>Desktop:</b> a real agent at work, with the model’s own sentence describing the action and the real result below it.</sub>
+Read the implementation in [`CODE_MAP.md`](CODE_MAP.md), or start with [`shared/live-narration.ts`](shared/live-narration.ts) and [`server/live-narration.ts`](server/live-narration.ts).
 
-## Why Seeds is different
+## Screenshot
 
-- **Real agents, not a chat façade.** Each bot is an agent process with a model, a workspace, tools, memory, and permissions. Watch the actual commands, files, browser, and computer.
-- **A team, not one assistant.** Rooms, delegation, hand-offs, routines, check-backs, shared pages, and a Chief of Staff for coordinating the work.
-- **Local-first by default.** The server, transcripts, memory, keys, and files live on your machine. Cloud is optional, not the default.
-- **Voice that tells the truth.** During a call, Seeds speaks the assistant’s **own pre-tool sentence** for the action it is about to take. No extra model call, no canned “working on it” loop. One line per action; silence when the model did not say anything useful; the real answer is read when it lands.
-- **Your phone, the same team.** Pair the Android companion over Wi-Fi or Tailscale, then chat, call, approve, and watch the computer from anywhere.
-- **Bring your own model.** Use an existing Claude Code, Codex, Grok, or Cursor login; an API key; a custom ACP engine; or a local OpenAI-compatible server.
-- **Guardrails you can inspect.** Approval levels, exact-command allowlists, a Full access mode with a safety floor, secret redaction, and a bot box around untrusted work.
+<img src="docs/assets/readme/01-desktop.png" alt="Seeds desktop app with a real agent working" width="100%" />
 
-## How it works
+<sub><b>Desktop:</b> a real agent at work, with the model's own sentence describing the action and the real result below it.</sub>
+
+## Architecture
 
 ```mermaid
 flowchart LR
-  Desktop["Desktop app<br/>Electron + React"] --> Server["Seeds server<br/>local TypeScript harness"]
+  Desktop["Desktop<br/>Electron + React"] --> Server["Seeds server<br/>local TypeScript harness"]
   Phone["Android companion<br/>Kotlin + Compose"] --> Sidecar["Companion sidecar"]
   Sidecar --> Server
-  Server --> Providers["Agent models<br/>Claude · Codex · Grok · Cursor · local"]
-  Server --> Tools["Tools<br/>files · browser · computer · apps"]
-  Server --> Voice["Speech<br/>Sarvam · DeepSeek · Gemini · ElevenLabs · Fish"]
+  Server --> Providers["Agent models<br/>Claude - Codex - Grok - Cursor - local"]
+  Server --> Tools["Tools<br/>files - browser - computer - apps"]
+  Server --> Voice["Speech<br/>device TTS or realtime voice"]
   Server --> Data["Your data<br/>on your computer"]
 ```
 
-The desktop app owns the local server. The Android app connects to a small companion sidecar, which relays the same conversations and approvals. Away from the LAN, Tailscale gives the phone a private route back to the PC.
+The desktop app owns the local server. The Android app connects to a small companion sidecar that relays the same conversations and approvals. Away from the LAN, Tailscale gives the phone a private route back to the PC.
 
-Calls are local-first too: the phone speaks with the device’s TTS, or the desktop uses a configured realtime voice provider. The narration line is attached to the tool event by the server, so chat and voice use the same sentence.
-
-## Highlights
-
-| Area | What you get |
-|---|---|
-| Chat | Multiple bots, rooms, replies, reactions, threads, attachments, search, export |
-| Agents | Claude Code, Codex, Grok, Cursor, custom ACP, OpenAI-compatible/local models |
-| Work | Files, shell commands, browser, computer use, connected apps, MCP servers |
-| Team | Delegation, hand-offs, shared pages, routines, check-backs, a Chief of Staff |
-| Voice | Hold-to-talk, live calls, spoken narration of real actions, device or provider TTS |
-| Phone | Android companion for chat, calls, approvals, devices, and live screen view |
-| Trust | Approval modes, command allowlist, Full access floor, secret redaction, bot box |
+See [`ARCHITECTURE.md`](ARCHITECTURE.md) for the module boundaries and the narration sequence.
 
 ## Quick start
 
 ### Requirements
 
 - **Node 24+** and **pnpm 10.33+**
-- macOS, Windows, or Ubuntu 24.04 x64 for the desktop app
-- At least one agent engine installed and signed in — [Claude Code](https://claude.com/claude-code), [Codex](https://github.com/openai/codex), or [Grok](https://x.ai/cli) — or an API key/local model configured in Settings
-- **Android Studio / Android SDK** for the phone companion; JDK 17+
+- macOS, Windows, or Ubuntu 24.04 x64
+- At least one agent engine installed and signed in, or an API key/local model configured in Settings
 
-### Run the desktop app from source
+### Desktop
 
 ```sh
-git clone https://github.com/VishruthSai123/seeds.git
-cd seeds
 corepack enable
 pnpm install
 ```
@@ -100,17 +86,7 @@ pnpm dev          # renderer on http://127.0.0.1:5199
 pnpm dev:desktop  # Electron shell
 ```
 
-Or build the installable desktop app:
-
-```sh
-pnpm package:win   # Windows
-pnpm package:mac   # macOS
-pnpm package:linux # Linux
-```
-
-The packaged server is embedded, so the installed app needs no separate server process.
-
-### Build the Android companion
+### Android
 
 ```sh
 cd android
@@ -118,40 +94,43 @@ cd android
 adb install -r app/build/outputs/apk/debug/app-debug.apk
 ```
 
-On Windows use `.\gradlew.bat`. The APK is at `android/app/build/outputs/apk/debug/app-debug.apk`.
-
-Open Seeds on the phone, choose **Settings → Devices → Pair a device**, and scan the QR code or paste the pairing link from the desktop. For use away from home, enable **Stay connected** and put both devices on the same Tailscale tailnet.
+On Windows use `.\gradlew.bat`.
 
 ### First run
 
 1. Install or sign in to an agent engine on the PC.
 2. Open Seeds, create a bot, and pick its model in **Bot settings**.
-3. Choose an approval level. Start with **Ask** if you are trying Seeds for the first time.
-4. Send a message. Watch the activity chips; open one to see the exact input and output.
-5. Optional: install the Android APK, pair it, and try a call.
+3. Choose an approval level. Start with **Ask**.
+4. Send a message. Open an activity chip to see the exact input and output.
+5. Optional: pair the Android app and try a call.
 
-Data lives in a local Seeds data folder. Existing installs keep their current data folder and pairing, so upgrades never move bots, transcripts, or devices.
+Data lives in a local Seeds data folder. Existing installs keep their current folder and pairing.
 
-## Configuration
+## Testing
 
-- **Models and engines:** Settings → Models. Install a CLI and sign in, add an API key, or point Seeds at a local OpenAI-compatible endpoint.
-- **Speech:** Settings → Voice. Use the device’s TTS or a provider such as Sarvam, DeepSeek, Gemini, ElevenLabs, or Fish.
-- **Live calls:** a realtime voice provider is optional. Without one, phone calls use the phone’s TTS and chat/voice still narrate real actions.
-- **Phone access:** LAN pairing, QR/deep link, and optional Tailscale for a private away-from-home route.
-- **Safety:** per-bot approval mode, exact command allowlists, Full access, and the safety floor are in Settings and Bot settings.
+The feature has a zero-dependency check that runs the real extractor:
 
-## Security model
+```sh
+node --experimental-strip-types scripts/verify-narration.ts
+```
 
-Seeds is built for a computer you control, not a shared public service:
+It asserts the contract above in seconds and is what CI runs on every push. The full desktop, server, and Android suites and their focused commands are in [`TESTING.md`](TESTING.md).
 
-- **Approvals:** Ask, Auto-approve, and Full access modes; the safety floor cannot be granted away.
-- **Exact commands:** remember a specific command, not a prefix or a wildcard.
-- **Secrets:** keys stay in the local vault and are redacted from messages, logs, and call transcripts.
-- **Bot box:** a boxed bot cannot read or write outside its workspace by default.
-- **Phone pairing:** paired-device tokens, scoped companion routes, and a local loopback owner capability for the desktop.
-- **Local-first:** transcripts, bots, files, and keys stay in the data folder unless you explicitly connect a cloud service.
+## Security and accessibility
 
-See [`SECURITY.md`](SECURITY.md) and [`docs/approval-levels.md`](docs/approval-levels.md) for the details.
+- **Security:** approvals, exact-command allowlists, the Full access safety floor, secret redaction, bot box, paired-device tokens, and local-first data. See [`SECURITY.md`](SECURITY.md).
+- **Accessibility:** live regions for narration/status, accessible call controls, keyboard and focus handling, reduced-motion support, and TalkBack semantics. See [`ACCESSIBILITY.md`](ACCESSIBILITY.md).
+
+## Evaluation
+
+The rubric-aligned evidence map is in [`EVALUATION.md`](EVALUATION.md). It covers:
+
+- Code Quality
+- Security
+- Efficiency
+- Testing
+- Accessibility
+- Problem Statement Alignment
 
 ## Project layout
 
@@ -168,31 +147,6 @@ brand/                 Logo tiles, app icons, README banner
 site/                  One-page demo/marketing site
 ```
 
-## Tests
+## License
 
-```sh
-pnpm typecheck
-pnpm lint
-pnpm exec vitest run shared/live-narration.test.ts server/live-narration.test.ts \
-  src/lib/live-activity.test.ts src/lib/tool-step-label.test.ts
-cd android && ./gradlew :core:test :app:testDebugUnitTest
-```
-
-The full desktop suite is `pnpm test`. Some server tests need Node 24’s built-in SQLite with FTS5; the packaged Electron app uses that runtime. See [`docs/verification/README.md`](docs/verification/README.md) for the isolated verification harness.
-
-## Hackathon submission
-
-This repository is the 2026 hackathon build of Seeds. The submitted demo is phone-led:
-
-1. Start a conversation with a bot on the desktop.
-2. Open the Android companion, pair it, and place a call.
-3. Ask the bot to do a real action. The call speaks the assistant’s own sentence for that action, the chat shows the same line on the activity chip, and the final answer is read aloud.
-4. Turn Wi-Fi off and repeat on mobile data through Tailscale.
-
-What is intentionally not included in the repository: signing keys, release binaries, private user data, and the captured demo video. Build artifacts are produced locally with the commands above.
-
-## License and attribution
-
-Seeds is open source under the [Apache License 2.0](LICENSE). Seeds is not affiliated with xAI, Meta, OpenAI, or Manus.
-
-Built with care for people who want their own agents, their own computer, and their own data.
+Seeds is open source under the [Apache License 2.0](LICENSE). Required copyright and component notices are in [NOTICE](NOTICE). Seeds is not affiliated with xAI, Meta, OpenAI, or Manus.
