@@ -1,5 +1,6 @@
 // ~/.openmausbot/config.json, with env vars overriding its credentials.
 import { readFileSync, mkdirSync, existsSync, renameSync } from "node:fs";
+import { skipMcpEntry } from "./mcp-skip.ts";
 import { dataHome, defaultDataDir } from "./data-dir.ts";
 import { signInFromEnv } from "./sign-in-env.ts";
 export { signInFromEnv }; import { boatSignInUsed } from "./boat-sign-in-use.ts";
@@ -1168,13 +1169,6 @@ export function instanceConfigs(cfg: AppConfig): InstanceConfigMap {
 
 export type CustomMcpServer = McpServerSpec;
 
-const reportedMcpSkips = new Set<string>();
-function skipMcpEntry(name: string, why: string): void {
-  const key = `${name}: ${why}`;
-  if (reportedMcpSkips.has(key)) return;
-  reportedMcpSkips.add(key);
-  console.error(`mcpServers.${JSON.stringify(name)} skipped — ${why}`);
-}
 
 export function customMcpServers(cfg: AppConfig, only?: string[], botId?: string): Record<string, CustomMcpServer> {
   const out: Record<string, CustomMcpServer> = {};

@@ -1,6 +1,6 @@
 # Testing
 
-The repository contains the full test suites for the desktop app, server, and Android companion, plus a zero-dependency check that exercises the narration extractor directly.
+The repository contains the focused narration tests for the desktop app, server, and Android companion, plus a zero-dependency check that exercises the narration extractor directly.
 
 ## Zero-dependency check
 
@@ -22,7 +22,11 @@ pnpm exec vitest run \
   server/live-call-controller.test.ts \
   src/lib/live-activity.test.ts \
   src/lib/tool-step-label.test.ts \
-  src/lib/friendly-activity.test.ts
+  src/lib/friendly-activity.test.ts \
+  server/routes/connectors-listing.test.ts \
+  server/routes/team-map.test.ts \
+  scripts/testing/file-size-ratchet.test.ts \
+  scripts/testing/index-route-ratchet.test.ts
 ```
 
 Android:
@@ -45,8 +49,8 @@ cd android
 
 ## CI
 
-`.github/workflows/quality.yml` runs `node scripts/verify-narration.ts` on Node 24 for every push and pull request. It is intentionally install-free: the badge reflects a real assertion about the feature code, not a dependency download. The full suites above are run locally when a change touches the server, renderer, or Android app.
+`.github/workflows/quality.yml` runs `node scripts/verify-narration.ts` on Node 24 for every push and pull request. It is intentionally install-free: the badge reflects a real assertion about the feature code, not a dependency download. The focused suites above are run locally when a change touches the narration path.
 
 ## Environment note
 
-Some full server tests require Node 24's built-in SQLite with FTS5. The packaged Electron app uses that runtime. On Node 22, those specific tests are expected to be unavailable; the narration checks do not depend on them.
+Some server tests require Node 24's built-in SQLite with FTS5. The packaged Electron app uses that runtime. On Node 22, those specific tests are expected to be unavailable; the narration checks do not depend on them.
