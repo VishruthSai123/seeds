@@ -19,8 +19,8 @@ Seeds is an independent agent-team workspace. It does not include a language mod
 
 ## Downloads
 
-- Windows PC: build from source, see https://github.com/VishruthSai123/seeds#quick-start
-- Android companion APK, version 2.0.2, about 39 MB: https://github.com/VishruthSai123/seeds/releases/download/v0.1.192/Seeds.apk
+- Windows PC: build from source, see https://github.com/VishruthSai123/seeds-hackathon#quick-start
+- Android companion: build the APK from source, see https://github.com/VishruthSai123/seeds-hackathon#quick-start
 
 ## What it does
 
@@ -62,5 +62,5 @@ The Android app is a thin client. It pairs with the PC by QR, stores a per-devic
 - [Full product details](/llms-full.txt)
 - [Product page](/)
 - [Download section](/#download)
-- [Releases](https://github.com/VishruthSai123/seeds/releases/latest)
+- [Repository](https://github.com/VishruthSai123/seeds-hackathon)
 - [Product details](/#about)

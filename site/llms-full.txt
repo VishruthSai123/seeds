@@ -154,7 +154,7 @@ The APK is a companion. It needs a running PC or Cloud home. It does not run age
 PC:
 
 - Windows 10 or 11 x64.
-- Build the Windows app from source: https://github.com/VishruthSai123/seeds#quick-start
+- Build the Windows app from source: https://github.com/VishruthSai123/seeds-hackathon#quick-start
 - Unzip the portable build and run `Seeds.exe`.
 - The current build is unsigned, so Windows SmartScreen may show “unknown publisher.” Choose More info, then Run anyway.
 - Install and sign in to Claude Code, Codex, Grok, or another supported engine, or add an API key.
@@ -162,8 +162,8 @@ PC:
 Android:
 
 - Android 8.0 or newer.
-- Download the APK: https://github.com/VishruthSai123/seeds/releases/download/v0.1.192/Seeds.apk
-- Install the APK and allow install from this source.
+- Build the APK from source: https://github.com/VishruthSai123/seeds-hackathon#quick-start
+- Build the APK with Gradle, then install it and allow install from this source.
 - Open Seeds, scan the pairing QR shown by the PC, and approve the device.
 - Keep the PC awake and running for local agent work.
 
@@ -223,5 +223,5 @@ Seeds is an independent project. It is not affiliated with xAI, Meta, OpenAI, or
 
 - Product page: `/`
 - Downloads: `/#download`
-- Releases: https://github.com/VishruthSai123/seeds/releases/latest
+- Releases: https://github.com/VishruthSai123/seeds-hackathon/releases/latest
 - Product details: `/#about`
