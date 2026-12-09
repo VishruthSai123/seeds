@@ -29,6 +29,30 @@ export interface LiveCallState {
   error?: string;
 }
 
+/** The phases a call's spoken narration can carry. Start and end outrank progress. */
+export type CallNarrationPhase = "start" | "progress" | "end";
+
+/** One truth-preserving line a call may speak, emitted by the server's per-call state machine. */
+export interface CallNarrationEvent {
+  kind: "call.narration";
+  threadId: string;
+  botId?: string;
+  phase: CallNarrationPhase;
+  text: string;
+  /** end > start > progress */
+  priority: number;
+  /** Monotonic per call/thread; a replayed older sequence is ignored. */
+  seq: number;
+  /** Stable action identity; the phone speaks one line per key. */
+  key: string;
+  /** epoch ms */
+  at: number;
+  /** epoch ms; an expired progress line is dropped, never spoken late. */
+  expiresAt: number;
+  /** The terminal answer or activity this event belongs to, when known. */
+  messageId?: string;
+}
+
 export interface LiveCodexProgressFrame {
   kind: "live.codex.progress";
   callId: string;

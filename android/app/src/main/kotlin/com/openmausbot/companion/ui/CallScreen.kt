@@ -64,6 +64,7 @@ import com.openmausbot.companion.R
 import com.openmausbot.companion.audio.CallInterruptMonitor
 import com.openmausbot.companion.audio.CallSpeaker
 import com.openmausbot.companion.core.Bot
+import com.openmausbot.companion.core.CallNarration
 import com.openmausbot.companion.core.Chat
 import com.openmausbot.companion.core.Message
 import com.openmausbot.companion.core.SendReceipt
@@ -120,6 +121,8 @@ internal fun CallScreen(bot: Bot, onDismiss: () -> Unit) {
     // ignored — a call must not open by reciting the backlog.
     val spokenIds = remember { mutableSetOf<String>() }
     val narrationKeys = remember { mutableSetOf<String>() }
+    var pendingNarration by remember { mutableStateOf<CallNarration?>(null) }
+    var serverNarrationSeen by remember { mutableStateOf(false) }
     val announcedRequests = remember { mutableSetOf<String>() }
     var started by remember { mutableStateOf(false) }
     var sayGeneration by remember { mutableStateOf(0) }
@@ -218,7 +221,61 @@ internal fun CallScreen(bot: Bot, onDismiss: () -> Unit) {
         listen()
     }
 
-    LaunchedEffect(messages, busy, transcript, speaking, phase) {
+    LaunchedEffect(Unit) {
+        session.callNarrations.collect { event ->
+            if (event.threadId != pinnedThreadId) return@collect
+            serverNarrationSeen = true
+            if (event.text.isBlank() && event.phase != "end") return@collect
+            if (event.phase == "progress" && System.currentTimeMillis() > event.expiresAt) return@collect
+            if (event.key.isBlank() || event.key in narrationKeys) return@collect
+            if (event.messageId != null && event.messageId in spokenIds) return@collect
+            val held = pendingNarration
+            if (held == null || event.priority >= held.priority) pendingNarration = event
+        }
+    }
+
+    LaunchedEffect(pendingNarration, messages, speaking, transcript, phase, busy) {
+        val event = pendingNarration ?: return@LaunchedEffect
+        val now = System.currentTimeMillis()
+        if (event.text.isBlank()) {
+            pendingNarration = null
+            return@LaunchedEffect
+        }
+        if (event.phase == "progress" && now > event.expiresAt) {
+            pendingNarration = null
+            return@LaunchedEffect
+        }
+        if (messages.any { it.card?.isPending == true }) return@LaunchedEffect
+        if (speaking || transcript.isNotBlank() || phase == CallPhase.SPEAKING) return@LaunchedEffect
+        if (event.key in narrationKeys) {
+            pendingNarration = null
+            return@LaunchedEffect
+        }
+        if (event.messageId != null && event.messageId in spokenIds) {
+            pendingNarration = null
+            return@LaunchedEffect
+        }
+        when (val action = CallRules.narrationAction(
+            event = event,
+            now = now,
+            spokenNarrations = narrationKeys,
+            phase = phase,
+            userSpeaking = transcript.isNotBlank(),
+            speakerSpeaking = speaking,
+        )) {
+            is CallAction.SayProgress -> {
+                narrationKeys += action.key
+                action.messageId?.let { spokenIds += it }
+                pendingNarration = null
+                sayThenListen(action.text)
+            }
+            else -> {
+                if (now > event.expiresAt) pendingNarration = null
+            }
+        }
+    }
+
+    LaunchedEffect(messages, busy, transcript, speaking, phase, serverNarrationSeen) {
         if (!started) return@LaunchedEffect
         val fresh = messages.filter { it.id !in spokenIds }
         val pendingCard = messages.lastOrNull { it.card?.isPending == true }
@@ -232,6 +289,7 @@ internal fun CallScreen(bot: Bot, onDismiss: () -> Unit) {
             speakerSpeaking = speaking,
             userSpeaking = transcript.isNotBlank(),
             spokenNarrations = narrationKeys,
+            progressFromServer = serverNarrationSeen,
         )) {
             is CallAction.Announce -> {
                 pendingCard?.card?.requestId?.let { announcedRequests += it }

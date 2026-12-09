@@ -1,5 +1,6 @@
 package com.openmausbot.companion.ui
 
+import com.openmausbot.companion.core.CallNarration
 import com.openmausbot.companion.core.Message
 import com.openmausbot.companion.core.ToolActivity
 
@@ -15,7 +16,12 @@ sealed class CallAction {
     data class SayReply(val text: String) : CallAction()
 
     /** A step worth naming while the bot works: say it once, then keep listening. */
-    data class SayProgress(val text: String, val key: String) : CallAction()
+    data class SayProgress(
+        val text: String,
+        val key: String,
+        val phase: String = "progress",
+        val messageId: String? = null,
+    ) : CallAction()
 
     /** The bot went idle with nothing to say: open the mic. */
     data object Listen : CallAction()
@@ -66,6 +72,27 @@ object CallRules {
         "$name ${if (isPermission) "is asking for permission" else "has a question"}. Open the chat to answer it."
 
     /**
+     * The server's first-class call narration: start/progress/end, already
+     * rate-limited and grounded in a real activity. The phone only decides
+     * quietness, expiry, and dedupe; an end marker (blank text) is a stop, not
+     * a line, because the terminal answer message is the spoken summary.
+     */
+    fun narrationAction(
+        event: CallNarration,
+        now: Long,
+        spokenNarrations: Set<String>,
+        phase: CallPhase,
+        userSpeaking: Boolean,
+        speakerSpeaking: Boolean,
+    ): CallAction {
+        if (event.text.isBlank()) return CallAction.None
+        if (event.key.isBlank() || event.key in spokenNarrations) return CallAction.None
+        if (event.phase == "progress" && now > event.expiresAt) return CallAction.None
+        if (userSpeaking || speakerSpeaking || phase == CallPhase.SPEAKING) return CallAction.None
+        return CallAction.SayProgress(event.text, event.key, event.phase, event.messageId)
+    }
+
+    /**
      * `react()` in the Swift. [fresh] are the messages that arrived since the
      * last look; [pendingCard] the newest unanswered card; [announced] the
      * request ids already spoken. [userSpeaking] keeps the bot from talking
@@ -81,6 +108,7 @@ object CallRules {
         speakerSpeaking: Boolean,
         userSpeaking: Boolean = false,
         spokenNarrations: Set<String> = emptySet(),
+        progressFromServer: Boolean = false,
     ): CallAction {
         val request = pendingCard?.card?.requestId
         val quiet = !speakerSpeaking && !userSpeaking
@@ -93,7 +121,7 @@ object CallRules {
         if (reply != null && quiet) return CallAction.SayReply(reply.text.orEmpty())
         // A reply waiting for the person to finish is kept by the caller, not marked spoken here.
         if (reply != null) return CallAction.None
-        if (busy && quiet && phase != CallPhase.SPEAKING) {
+        if (busy && quiet && phase != CallPhase.SPEAKING && !progressFromServer) {
             val progress = fresh.lastOrNull { message ->
                 val tool = message.tool
                 message.role == Message.Role.BOT &&

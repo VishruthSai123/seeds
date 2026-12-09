@@ -1,5 +1,6 @@
 package com.openmausbot.companion.ui
 
+import com.openmausbot.companion.core.CallNarration
 import com.openmausbot.companion.core.ConfigFlag
 import com.openmausbot.companion.core.ConfigStatus
 import com.openmausbot.companion.core.Message
@@ -42,7 +43,8 @@ class CallRulesTest {
         speakerSpeaking: Boolean = false,
         userSpeaking: Boolean = false,
         spokenNarrations: Set<String> = emptySet(),
-    ) = CallRules.react("Scout", fresh, pendingCard, announced, phase, busy, speakerSpeaking, userSpeaking, spokenNarrations)
+        progressFromServer: Boolean = false,
+    ) = CallRules.react("Scout", fresh, pendingCard, announced, phase, busy, speakerSpeaking, userSpeaking, spokenNarrations, progressFromServer)
 
     @Test
     fun `a pending card is announced once, and never over the bot's own voice`() {
@@ -114,6 +116,16 @@ class CallRulesTest {
             CallAction.None,
             react(fresh = listOf(chip("c", "Reading")), phase = CallPhase.LISTENING, busy = true, speakerSpeaking = true),
         )
+        assertEquals(
+            CallAction.None,
+            react(
+                fresh = listOf(chip("c", "Reading the logs")),
+                phase = CallPhase.LISTENING,
+                busy = true,
+                progressFromServer = true,
+            ),
+            "once the server sends first-class narration, the chat messages must not bypass its rate limit",
+        )
     }
 
     @Test
@@ -132,6 +144,55 @@ class CallRulesTest {
                 busy = true,
                 spokenNarrations = setOf("item-2"),
             ),
+        )
+    }
+
+    @Test
+    fun `server call narration starts, progresses, expires, dedupes, and ends without talking over the person`() {
+        val start = CallNarration(
+            threadId = "t1",
+            phase = "start",
+            text = "I'll run the tests.",
+            priority = 100,
+            seq = 1,
+            key = "item-1",
+            at = 1_000,
+            expiresAt = 31_000,
+        )
+        assertEquals(
+            CallAction.SayProgress("I'll run the tests.", "item-1", "start"),
+            CallRules.narrationAction(start, 2_000, emptySet(), CallPhase.LISTENING, false, false),
+        )
+        assertEquals(
+            CallAction.None,
+            CallRules.narrationAction(start, 2_000, setOf("item-1"), CallPhase.LISTENING, false, false),
+        )
+        assertEquals(
+            CallAction.None,
+            CallRules.narrationAction(start, 2_000, emptySet(), CallPhase.LISTENING, true, false),
+        )
+        assertEquals(
+            CallAction.None,
+            CallRules.narrationAction(start, 2_000, emptySet(), CallPhase.LISTENING, false, true),
+        )
+
+        val progress = start.copy(phase = "progress", text = "Reading the logs.", priority = 50, key = "item-2", expiresAt = 20_000)
+        assertEquals(
+            CallAction.SayProgress("Reading the logs.", "item-2", "progress"),
+            CallRules.narrationAction(progress, 19_000, emptySet(), CallPhase.LISTENING, false, false),
+        )
+        assertEquals(
+            CallAction.None,
+            CallRules.narrationAction(progress, 20_001, emptySet(), CallPhase.LISTENING, false, false),
+        )
+        assertEquals(
+            CallAction.SayProgress("I'll run the tests.", "item-1", "start"),
+            CallRules.narrationAction(start, 100_000, emptySet(), CallPhase.LISTENING, false, false),
+            "a start held while the person spoke is not dropped by a progress expiry",
+        )
+        assertEquals(
+            CallAction.None,
+            CallRules.narrationAction(progress.copy(text = ""), 19_000, emptySet(), CallPhase.LISTENING, false, false),
         )
     }
 

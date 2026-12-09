@@ -40,6 +40,8 @@ During a call, Seeds speaks the assistant's **own pre-tool sentence** for the ac
 
 Read the implementation in [`CODE_MAP.md`](CODE_MAP.md), or start with [`shared/live-narration.ts`](shared/live-narration.ts) and [`server/live-narration.ts`](server/live-narration.ts).
 
+The real-time call flow, event contract, and limits are in [`docs/call-narration.md`](docs/call-narration.md).
+
 ## Screenshot
 
 <img src="docs/assets/readme/01-desktop.png" alt="Seeds desktop app with a real agent working" width="100%" />

@@ -639,4 +639,22 @@ class DecodingTest {
         )
         assertNull(plain.tool?.claudeUpdate)
     }
+
+    @Test
+    fun decodesCallNarrationFrames() {
+        val frame = CompanionJson.decodeFromString<StreamFrame>(
+            """{"kind":"call.narration","threadId":"t1","phase":"progress","text":"Reading the logs.",
+               "priority":50,"seq":2,"key":"item-2","at":1000,"expiresAt":21000,"messageId":"m1"}""",
+        )
+        val narration = (frame.frame as Frame.CallNarration).narration
+        assertEquals("t1", narration.threadId)
+        assertEquals("progress", narration.phase)
+        assertEquals("Reading the logs.", narration.text)
+        assertEquals(50, narration.priority)
+        assertEquals(2, narration.seq)
+        assertEquals("item-2", narration.key)
+        assertEquals(1000L, narration.at)
+        assertEquals(21000L, narration.expiresAt)
+        assertEquals("m1", narration.messageId)
+    }
 }

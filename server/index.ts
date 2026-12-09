@@ -323,7 +323,7 @@ import { createStopLineRoutes } from "./routes/stop-line.ts"; import { createSug
 import { autoRoomDefault, roomTurnMembers } from "./room-routing-members.ts";
 import { liveHistoryFrom, LiveSessionError, type LiveBot, type LiveHistoryMessage } from "./live-call.ts";
 import { localLiveCodex } from "./live-codex.ts"; import { LiveCallController, LiveCallSignedOutError } from "./live-call-controller.ts"; import { liveSessionWiring } from "./live-session-wiring.ts";
-import { AssistantNarrationTracker } from "./live-narration.ts";
+import { AssistantNarrationTracker } from "./live-narration.ts"; import { createCallNarrationHub } from "./call-narration-hub.ts";
 import { liveCallSettings, liveSettingsFor, liveSettingsForClient, saveLiveSettings } from "./live-settings.ts"; import { azureLiveCallRefusal, liveScopeRefusal } from "./live-access.ts";
 import { recordLiveCall, spokenLineFields, titleLiveCall } from "./live-call-record.ts"; import { finalTurnBlock, noteGroupTurn, roomRoundPasses, roomTurnsPerMember, turnsPerMemberPatch, turnsSince } from "./room-round-turns.ts";
 import { toUtterances } from "./tts/speech-text.ts";
@@ -5060,6 +5060,7 @@ bus.subscribe((event: RuntimeEvent) => {
 });
 
 const assistantNarration = new AssistantNarrationTracker();
+const callNarrations = createCallNarrationHub({ broadcast: (event) => broadcast(event as unknown as Record<string, unknown>) });
 
 const sideJobs = createSideJobs({
   bot: (botId) => store.bot(botId),
@@ -6427,10 +6428,21 @@ bus.subscribe((event: RuntimeEvent) => {
           tool: { name, narration: narration ?? undefined, ...(event.step ? { step: event.step } : {}), summary: event.summary, input: event.input === undefined ? undefined : scrubHeldSecrets(event.input), itemId: event.itemId ?? event.eventId, ...teamConnections.toolWhose(event.threadId, activeInternalGenerationByThread.get(event.threadId), name, event.input) },
           turnId: liveTurnId,
         });
+        callNarrations.activity({
+          threadId: event.threadId,
+          botId: bot?.id,
+          at: Date.now(),
+          name,
+          step: event.step,
+          narration,
+          itemId: event.itemId ?? event.eventId,
+          messageId: message.id,
+        });
         if (event.itemId) toolMessageByItem.set(`${event.threadId}:${event.itemId}`, message.id);
       }
       break;
     case "request.opened": {
+      callNarrations.pause(event.threadId);
       if (event.requestId && askMessageByRequest.has(`${event.threadId}:${event.requestId}`)) break; // an ask the provider repeats (a reconnect, a re-delivered event) keeps its live card: no second card or notification
       // A structured ask is a question whatever channel carried it, and no approval mode answers a question for the person (at Full access one nobody is there for is not asked).
       const permission = event.requestType === "permission" && !event.questions?.length;
@@ -6624,6 +6636,7 @@ bus.subscribe((event: RuntimeEvent) => {
       }
       break;
     case "turn.completed": {
+      callNarrations.end(event.threadId);
       askCards.settleWaitingOnPersonChips(event.threadId);
       const internal = isInternalTurn(event.threadId);
       clearInternalTurn(event.threadId);

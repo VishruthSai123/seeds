@@ -323,7 +323,7 @@ data class CompanionState(
         is Frame.Screen -> copy(screens = screens + (frame.botId to ScreenFrame(frame.png, frame.mime)))
         is Frame.Preview -> copy(preview = ScreenFrame(frame.png, frame.mime))
 
-        is Frame.Computer, Frame.Config, is Frame.Unknown -> this
+        is Frame.Computer, Frame.Config, is Frame.Unknown, is Frame.CallNarration -> this
     }
 
     fun clearScreen(botId: String): CompanionState = copy(screens = screens - botId)

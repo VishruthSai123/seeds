@@ -12,8 +12,11 @@ import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.isActive
@@ -22,6 +25,7 @@ import kotlinx.coroutines.supervisorScope
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withTimeoutOrNull
+import kotlinx.coroutines.channels.BufferOverflow
 import okhttp3.OkHttpClient
 
 /** A stream that has not said hello by now is a dead route, not a working one still loading. */
@@ -96,6 +100,13 @@ class Session(
 
     private val _state = MutableStateFlow(CompanionState())
     val state: StateFlow<CompanionState> = _state.asStateFlow()
+
+    /** Ephemeral, ordered call narration. It is not part of the chat transcript. */
+    private val _callNarrations = MutableSharedFlow<CallNarration>(
+        extraBufferCapacity = 16,
+        onBufferOverflow = BufferOverflow.DROP_OLDEST,
+    )
+    val callNarrations: SharedFlow<CallNarration> = _callNarrations.asSharedFlow()
 
     /**
      * Engines that can take a message INTO a turn that is already running.
@@ -927,6 +938,10 @@ class Session(
                                         _status.value = Status.Live
                                         promoteWorkingRoute()
                                         refreshConnectionMetadata(activeClient)
+                                    }
+                                    is Frame.CallNarration -> {
+                                        _callNarrations.emit(payload.narration)
+                                        _state.update { it.advance(frame.seq) }
                                     }
                                     else -> {
                                         _state.update { it.apply(frame) }

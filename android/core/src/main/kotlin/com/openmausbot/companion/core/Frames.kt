@@ -17,6 +17,7 @@ import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.decodeFromJsonElement
 import kotlinx.serialization.json.encodeToJsonElement
 import kotlinx.serialization.json.intOrNull
+import kotlinx.serialization.json.longOrNull
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
@@ -42,6 +43,20 @@ data class RuntimeEvent(
     val streamKind: String? = null,
 )
 
+@Serializable
+data class CallNarration(
+    val threadId: String,
+    val botId: String? = null,
+    val phase: String,
+    val text: String,
+    val priority: Int = 0,
+    val seq: Int = 0,
+    val key: String,
+    val at: Long = 0,
+    val expiresAt: Long = 0,
+    val messageId: String? = null,
+)
+
 @Serializable(with = FrameSerializer::class)
 sealed interface Frame {
     data class Hello(val cursor: String, val resumed: Boolean) : Frame
@@ -59,6 +74,7 @@ sealed interface Frame {
     data class Computer(val botId: String, val state: String) : Frame
     data object Config : Frame
     data class Runtime(val event: RuntimeEvent) : Frame
+    data class CallNarration(val narration: com.openmausbot.companion.core.CallNarration) : Frame
     data class Unknown(val kind: String) : Frame
 
 }
@@ -70,6 +86,7 @@ val Frame.threadId: String?
         is Frame.Thread -> threadId
         is Frame.Notify -> notification.threadId
         is Frame.Runtime -> event.threadId
+        is Frame.CallNarration -> narration.threadId
         else -> null
     }
 
@@ -138,6 +155,20 @@ object FrameSerializer : KSerializer<Frame> {
                 RuntimeEvent.serializer(),
                 objectValue.required("event"),
             ))
+            "call.narration" -> Frame.CallNarration(
+                CallNarration(
+                    threadId = objectValue.requiredString("threadId"),
+                    botId = objectValue["botId"]?.jsonPrimitive?.contentOrNull,
+                    phase = objectValue.requiredString("phase"),
+                    text = objectValue["text"]?.jsonPrimitive?.contentOrNull ?: "",
+                    priority = objectValue["priority"]?.jsonPrimitive?.intOrNull ?: 0,
+                    seq = objectValue["seq"]?.jsonPrimitive?.intOrNull ?: 0,
+                    key = objectValue.requiredString("key"),
+                    at = objectValue["at"]?.jsonPrimitive?.longOrNull ?: 0L,
+                    expiresAt = objectValue["expiresAt"]?.jsonPrimitive?.longOrNull ?: 0L,
+                    messageId = objectValue["messageId"]?.jsonPrimitive?.contentOrNull,
+                ),
+            )
             else -> Frame.Unknown(kind)
         }
     }
@@ -271,6 +302,19 @@ private fun Frame.toJsonObject(output: JsonEncoder): JsonObject = buildJsonObjec
         is Frame.Runtime -> {
             put("kind", "runtime")
             put("event", output.json.encodeToJsonElement(RuntimeEvent.serializer(), event))
+        }
+        is Frame.CallNarration -> {
+            put("kind", "call.narration")
+            put("threadId", narration.threadId)
+            narration.botId?.let { put("botId", it) }
+            put("phase", narration.phase)
+            put("text", narration.text)
+            put("priority", narration.priority)
+            put("seq", narration.seq)
+            put("key", narration.key)
+            put("at", narration.at)
+            put("expiresAt", narration.expiresAt)
+            narration.messageId?.let { put("messageId", it) }
         }
         is Frame.Unknown -> put("kind", kind)
     }

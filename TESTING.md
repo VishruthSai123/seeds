@@ -56,6 +56,18 @@ These cover LAN → Tailscale policy migration, stable-server-identity merging, 
 15-second hello deadline, network-change redial, backoff, and the refresh path
 leaving `Connecting`. See [`docs/connection-lifecycle.md`](docs/connection-lifecycle.md).
 
+## Call narration
+
+```sh
+pnpm exec vitest run shared/call-narration.test.ts server/call-narration-hub.test.ts
+cd android
+./gradlew :app:testDebugUnitTest --tests "com.openmausbot.companion.ui.CallRulesTest"
+```
+
+Covers phase ordering, 12-second coalescing, stale-event rejection, key dedupe,
+unsafe/result rejection, quiet playback, expiry, and final-answer cancellation.
+See [`docs/call-narration.md`](docs/call-narration.md).
+
 ## What the tests prove
 
 - The model's own sentence becomes the narration, including tools with no `step`.
