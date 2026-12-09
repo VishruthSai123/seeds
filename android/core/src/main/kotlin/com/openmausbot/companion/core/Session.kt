@@ -18,10 +18,14 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.supervisorScope
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withTimeoutOrNull
 import okhttp3.OkHttpClient
+
+/** A stream that has not said hello by now is a dead route, not a working one still loading. */
+private const val STREAM_HELLO_TIMEOUT_MS = 15_000L
 
 /**
  * Stream lifecycle, pairing restore, and actions — port of `ios/App/Session.swift`.
@@ -617,6 +621,36 @@ class Session(
     }
 
     /**
+     * The phone's network changed: Wi-Fi to cellular, a VPN/Tailscale toggle, or a
+     * network coming back. Cancel the socket that belonged to the old network so it
+     * cannot sit on a 90-second read timeout, reset the backoff, and walk from the
+     * best route the stored connection knows. The Android ConnectivityManager calls
+     * this; unit tests call it directly.
+     */
+    fun networkChanged(online: Boolean) {
+        scope.launch {
+            gate.withLock {
+                if (client == null) return@withLock
+                streamJob?.cancel()
+                streamJob = null
+                streamGeneration += 1
+                reconnectDelaySeconds = 0
+                if (!online) {
+                    _status.value = Status.Offline("You're offline.")
+                    return@withLock
+                }
+                val saved = _connection.value ?: return@withLock
+                rotation = CandidateRotation(saved.orderedEndpoints)
+                val first = rotation.currentEndpoint?.let(saved::dialing) ?: saved
+                val storedToken = token ?: return@withLock
+                client = clientFactory(first, storedToken)
+                _status.value = Status.Connecting
+            }
+            if (online) connect()
+        }
+    }
+
+    /**
      * Rebuild the saved pairing, reporting a failed read instead of throwing it.
      *
      * Cancellation still propagates, and so does anything that is not an
@@ -760,6 +794,11 @@ class Session(
                 delay(120)
             }
         }
+        // A pull-to-refresh spinner must not outlive the refresh. The stream keeps
+        // retrying in the background; the person gets an actionable state now.
+        if (_status.value is Status.Connecting) {
+            _status.value = Status.Offline("Your computer didn't answer. Trying again…")
+        }
     }
 
     fun watchScreen(ofBotId: String) {
@@ -871,32 +910,51 @@ class Session(
                         return
                     }
                 }
-                eventsFn(activeClient, _state.value.cursor, screenWatchers > 0)
-                    .collect { frame ->
-                        currentCoroutineContext().ensureActive()
-                        reconnectDelaySeconds = 0
+                supervisorScope {
+                    val collector = async {
+                        eventsFn(activeClient, _state.value.cursor, screenWatchers > 0)
+                            .collect { frame ->
+                                currentCoroutineContext().ensureActive()
+                                reconnectDelaySeconds = 0
 
-                        when (val payload = frame.frame) {
-                            is Frame.Hello -> {
-                                receivedHello = true
-                                if (!payload.resumed) {
-                                    hydrate()
-                                    _state.update { it.resetCursor(payload.cursor) }
+                                when (val payload = frame.frame) {
+                                    is Frame.Hello -> {
+                                        receivedHello = true
+                                        if (!payload.resumed) {
+                                            hydrate()
+                                            _state.update { it.resetCursor(payload.cursor) }
+                                        }
+                                        _status.value = Status.Live
+                                        promoteWorkingRoute()
+                                        refreshConnectionMetadata(activeClient)
+                                    }
+                                    else -> {
+                                        _state.update { it.apply(frame) }
+                                        if (payload is Frame.Notify) {
+                                            notificationSink.deliver(payload.notification, frame.seq)
+                                        }
+                                        notificationSink.setBadge(_state.value.unreadCount)
+                                        _state.update { it.advance(frame.seq) }
+                                    }
                                 }
-                                _status.value = Status.Live
-                                promoteWorkingRoute()
-                                refreshConnectionMetadata(activeClient)
                             }
-                            else -> {
-                                _state.update { it.apply(frame) }
-                                if (payload is Frame.Notify) {
-                                    notificationSink.deliver(payload.notification, frame.seq)
-                                }
-                                notificationSink.setBadge(_state.value.unreadCount)
-                                _state.update { it.advance(frame.seq) }
-                            }
-                        }
                     }
+                    val watchdog = launch {
+                        delay(STREAM_HELLO_TIMEOUT_MS)
+                        if (!receivedHello) collector.cancel()
+                    }
+                    val outcome = runCatching { collector.await() }
+                    watchdog.cancel()
+                    outcome.exceptionOrNull()?.let { error ->
+                        if (error is CancellationException) {
+                            if (!receivedHello && currentCoroutineContext().isActive) {
+                                throw MissingStreamHelloException()
+                            }
+                            throw error
+                        }
+                        throw error
+                    }
+                }
                 // A live stream may close normally and should reopen on the working route.
                 // An empty/comment-only response never connected: retrying it forever would
                 // strand the phone even when another advertised route can reach the computer.

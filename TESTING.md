@@ -37,6 +37,25 @@ cd android
 ./gradlew :core:test --tests "com.openmausbot.companion.core.DecodingTest"
 ```
 
+## Connection lifecycle
+
+```sh
+cd android
+./gradlew :core:test --tests "com.openmausbot.companion.core.SessionTest"
+./gradlew :core:test --tests "com.openmausbot.companion.core.RouteConsentTest"
+./gradlew :core:test --tests "com.openmausbot.companion.core.ConnectionRegistryTest"
+```
+
+Host route order:
+
+```sh
+pnpm exec vitest run companion/test/endpoints.test.ts
+```
+
+These cover LAN → Tailscale policy migration, stable-server-identity merging, the
+15-second hello deadline, network-change redial, backoff, and the refresh path
+leaving `Connecting`. See [`docs/connection-lifecycle.md`](docs/connection-lifecycle.md).
+
 ## What the tests prove
 
 - The model's own sentence becomes the narration, including tools with no `step`.

@@ -38,6 +38,49 @@ class ConnectionRegistryTest {
     }
 
     @Test
+    fun matchingPrefersTheStableServerIdentityOverTheAddress() {
+        val paired = air.copy(serverEnvironmentId = "env-1")
+        val arrivingOnTailscale = Connection(
+            id = "new-id",
+            name = "MacBook Air",
+            host = "macbook-air.tail1234.ts.net",
+            port = 8810,
+            serverEnvironmentId = "env-1",
+        )
+        val registry = ConnectionRegistry(listOf(paired, pro), paired.id)
+
+        assertEquals(paired, registry.matchingConnection(arrivingOnTailscale))
+    }
+
+    @Test
+    fun aLanPairingFromBeforeTailscaleUpgradesOnRestore() {
+        val lan = Connection(
+            id = "old",
+            name = "Home Mac",
+            host = "192.168.1.42",
+            port = 8810,
+            activeEndpoint = CompanionEndpoint.create(
+                "http://192.168.1.42:8810",
+                CompanionEndpointKind.LAN,
+                0,
+            ),
+            allowedRouteKinds = setOf(CompanionEndpointKind.LAN, CompanionEndpointKind.HOSTED),
+            allowedLocalRouteURLs = setOf("http://192.168.1.42:8810"),
+        )
+
+        val restored = ConnectionRegistry.restoring(listOf(lan), lan.id)
+
+        assertEquals(
+            setOf(
+                CompanionEndpointKind.LAN,
+                CompanionEndpointKind.TAILNET,
+                CompanionEndpointKind.HOSTED,
+            ),
+            restored.activeConnection?.allowedRouteKinds,
+        )
+    }
+
+    @Test
     fun restoringNormalizesBadPersistedSelectionAndDuplicates() {
         val raw = CompanionJson.encodeToString(
             ConnectionRegistry(connections = listOf(air, air, pro), activeConnectionId = "missing"),

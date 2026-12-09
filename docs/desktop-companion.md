@@ -1,5 +1,8 @@
 # Open one computer's bots from another computer
 
+> The phone/desktop connection lifecycle, route priority, and recovery rules are in
+> [connection-lifecycle.md](connection-lifecycle.md).
+
 A desktop app can share itself with your other computers over Tailscale. The computer that has the bots is the
 **host**. The computer you sit at is the **client**: it opens the host's bots in its own window, from **Connect to a
 server**. The bots, their conversations, keys and routines stay on the host.

@@ -1,6 +1,9 @@
 package com.openmausbot.companion
 
 import android.app.Application
+import android.net.ConnectivityManager
+import android.net.Network
+import android.net.NetworkCapabilities
 import androidx.lifecycle.ProcessLifecycleOwner
 import com.openmausbot.companion.audio.VoicePreviewPlayer
 import com.openmausbot.companion.audio.VoiceNotePlayer
@@ -34,6 +37,7 @@ import kotlinx.coroutines.launch
 class OpenMausApp : Application() {
     private val appJob = SupervisorJob()
     val appScope = CoroutineScope(appJob + Dispatchers.Main.immediate)
+    private var networkCallback: ConnectivityManager.NetworkCallback? = null
 
     lateinit var session: Session
         private set
@@ -64,6 +68,13 @@ class OpenMausApp : Application() {
     lateinit var alwaysOn: AlwaysOnPreferences
         private set
 
+    private fun hasInternet(): Boolean {
+        val connectivity = getSystemService(ConnectivityManager::class.java) ?: return true
+        val active = connectivity.activeNetwork ?: return false
+        val capabilities = connectivity.getNetworkCapabilities(active) ?: return false
+        return capabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
+    }
+
     override fun onCreate() {
         super.onCreate()
         shareInbox = ShareInbox()
@@ -91,6 +102,16 @@ class OpenMausApp : Application() {
         avatars = AvatarImageStore(fetch = session::avatarData)
         voicePreview = VoicePreviewPlayer(this)
         voiceNotes = VoiceNotePlayer(this)
+
+        // A socket opened on Wi-Fi does not fail when the phone moves to cellular or a
+        // VPN; waiting for its read timeout is why the app looked stuck. Tell the
+        // session the moment the default network changes and let it redial.
+        networkCallback = object : ConnectivityManager.NetworkCallback() {
+            override fun onAvailable(network: Network) { session.networkChanged(hasInternet()) }
+            override fun onLost(network: Network) { session.networkChanged(hasInternet()) }
+        }.also { callback ->
+            getSystemService(ConnectivityManager::class.java)?.registerDefaultNetworkCallback(callback)
+        }
 
         // iOS resets the avatar cache inside signOut. Observe Unpaired here so
         // the platform cache cannot outlive the pairing that minted its URLs.

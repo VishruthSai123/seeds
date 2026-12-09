@@ -63,9 +63,9 @@ const httpOrigin = (host: string, port: number): string => {
   return `http://${authority}:${port}`;
 };
 
-/** Best first: the hosted HTTPS route when configured, then custom HTTPS origins,
- * then the direct routes in the host list's order, Bonjour last. The cap bounds QR
- * size and the connection walk. */
+/** Best first: the computer's own LAN addresses (fastest, private, no VPN), then
+ * Bonjour, then Tailscale for away-from-home, then the hosted HTTPS routes as the
+ * fallback. The cap bounds QR size and the connection walk. */
 export function companionEndpointCandidates(
   port: number,
   addresses: string[] = routedAddresses(),
@@ -77,19 +77,20 @@ export function companionEndpointCandidates(
   const tailscale = tailscaleAddress(addresses);
   const candidates: CompanionEndpoint[] = [];
 
-  if (hostedUrl) candidates.push({ url: hostedUrl, kind: "hosted", priority: 0 });
-  extraUrls.forEach((url, index) => {
-    candidates.push({ url, kind: "hosted", priority: 50 + index });
+  let lanPriority = 0;
+  addresses.forEach((address) => {
+    if (address !== tailscale) {
+      candidates.push({ url: httpOrigin(address, port), kind: "lan", priority: lanPriority++ });
+    }
   });
+  if (bonjourHost) candidates.push({ url: httpOrigin(bonjourHost, port), kind: "bonjour", priority: 50 });
   if (tailscale && magicDnsName) {
     candidates.push({ url: httpOrigin(magicDnsName, port), kind: "tailnet", priority: 100 });
   }
-  addresses.forEach((address, index) => {
-    if (address !== tailscale) {
-      candidates.push({ url: httpOrigin(address, port), kind: "lan", priority: 200 + index });
-    }
+  if (hostedUrl) candidates.push({ url: hostedUrl, kind: "hosted", priority: 900 });
+  extraUrls.forEach((url, index) => {
+    candidates.push({ url, kind: "hosted", priority: 950 + index });
   });
-  if (bonjourHost) candidates.push({ url: httpOrigin(bonjourHost, port), kind: "bonjour", priority: 300 });
 
   const seen = new Set<string>();
   const ordered = candidates

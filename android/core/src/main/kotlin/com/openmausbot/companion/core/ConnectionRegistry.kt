@@ -17,7 +17,7 @@ data class ConnectionRegistry(
     fun connection(id: String): Connection? = connections.firstOrNull { it.id == id }
 
     fun normalized(): ConnectionRegistry {
-        val unique = connections.distinctBy(Connection::id)
+        val unique = connections.map(Connection::withTailnetUpgrade).distinctBy(Connection::id)
         val active = activeConnectionId?.takeIf { candidate -> unique.any { it.id == candidate } }
             ?: unique.firstOrNull()?.id
         return ConnectionRegistryUnchecked(unique, active).value
@@ -44,6 +44,9 @@ data class ConnectionRegistry(
     }
 
     fun matchingConnection(candidate: Connection): Connection? {
+        if (candidate.serverEnvironmentId != null) {
+            connections.firstOrNull { it.serverEnvironmentId == candidate.serverEnvironmentId }?.let { return it }
+        }
         val candidateRoutes = candidate.orderedEndpoints.map { it.url }.toSet()
         if (candidateRoutes.isEmpty()) return null
         return connections.firstOrNull { saved ->
@@ -54,7 +57,7 @@ data class ConnectionRegistry(
     companion object {
         /** Decode untrusted persisted data while repairing duplicate/missing selection. */
         fun restoring(connections: List<Connection>, activeConnectionId: String?): ConnectionRegistry {
-            val unique = connections.distinctBy(Connection::id)
+            val unique = connections.map(Connection::withTailnetUpgrade).distinctBy(Connection::id)
             val active = activeConnectionId?.takeIf { candidate -> unique.any { it.id == candidate } }
                 ?: unique.firstOrNull()?.id
             return ConnectionRegistryUnchecked(unique, active).value

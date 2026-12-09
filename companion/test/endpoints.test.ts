@@ -61,7 +61,7 @@ describe("extraCompanionUrls", () => {
 });
 
 describe("companionEndpointCandidates", () => {
-  it("puts hosted HTTPS first, followed by tailnet, LAN, and Bonjour routes", () => {
+  it("puts the LAN first, then Bonjour, Tailscale, and the hosted fallback", () => {
     expect(
       companionEndpointCandidates(
         8810,
@@ -71,11 +71,11 @@ describe("companionEndpointCandidates", () => {
         "openmausbot-abcd1234.local",
       ),
     ).toEqual([
-      { url: "https://device-123.companion.example", kind: "hosted", priority: 0 },
+      { url: "http://192.168.1.42:8810", kind: "lan", priority: 0 },
+      { url: "http://10.0.0.7:8810", kind: "lan", priority: 1 },
+      { url: "http://openmausbot-abcd1234.local:8810", kind: "bonjour", priority: 50 },
       { url: "http://macbook.tail1234.ts.net:8810", kind: "tailnet", priority: 100 },
-      { url: "http://192.168.1.42:8810", kind: "lan", priority: 201 },
-      { url: "http://10.0.0.7:8810", kind: "lan", priority: 202 },
-      { url: "http://openmausbot-abcd1234.local:8810", kind: "bonjour", priority: 300 },
+      { url: "https://device-123.companion.example", kind: "hosted", priority: 900 },
     ]);
   });
 
@@ -96,12 +96,12 @@ describe("companionEndpointCandidates", () => {
     expect(
       companionEndpointCandidates(8810, ["192.168.1.42"], null, null, "openmausbot-abcd1234.local"),
     ).toEqual([
-      { url: "http://192.168.1.42:8810", kind: "lan", priority: 200 },
-      { url: "http://openmausbot-abcd1234.local:8810", kind: "bonjour", priority: 300 },
+      { url: "http://192.168.1.42:8810", kind: "lan", priority: 0 },
+      { url: "http://openmausbot-abcd1234.local:8810", kind: "bonjour", priority: 50 },
     ]);
   });
 
-  it("tries custom HTTPS origins after the managed hosted route and before direct ones", () => {
+  it("tries direct routes first and custom HTTPS origins last", () => {
     expect(
       companionEndpointCandidates(
         8810,
@@ -112,19 +112,19 @@ describe("companionEndpointCandidates", () => {
         ["https://relay.example", "https://relay2.example:8443"],
       ),
     ).toEqual([
-      { url: "https://device-123.companion.example", kind: "hosted", priority: 0 },
-      { url: "https://relay.example", kind: "hosted", priority: 50 },
-      { url: "https://relay2.example:8443", kind: "hosted", priority: 51 },
+      { url: "http://192.168.1.42:8810", kind: "lan", priority: 0 },
+      { url: "http://openmausbot-abcd1234.local:8810", kind: "bonjour", priority: 50 },
       { url: "http://macbook.tail1234.ts.net:8810", kind: "tailnet", priority: 100 },
-      { url: "http://192.168.1.42:8810", kind: "lan", priority: 201 },
-      { url: "http://openmausbot-abcd1234.local:8810", kind: "bonjour", priority: 300 },
+      { url: "https://device-123.companion.example", kind: "hosted", priority: 900 },
+      { url: "https://relay.example", kind: "hosted", priority: 950 },
+      { url: "https://relay2.example:8443", kind: "hosted", priority: 951 },
     ]);
   });
 
   it("keeps one entry when a custom origin repeats the managed hosted route", () => {
     expect(
       companionEndpointCandidates(8810, [], null, "https://device-123.companion.example", null, ["https://device-123.companion.example"]),
-    ).toEqual([{ url: "https://device-123.companion.example", kind: "hosted", priority: 0 }]);
+    ).toEqual([{ url: "https://device-123.companion.example", kind: "hosted", priority: 900 }]);
   });
 
   it("caps pathological interface lists without losing the Bonjour fallback", () => {
@@ -137,11 +137,11 @@ describe("companionEndpointCandidates", () => {
       "openmausbot-abcd1234.local",
     );
     expect(endpoints).toHaveLength(MAX_COMPANION_ENDPOINTS);
-    expect(endpoints[0]).toMatchObject({ kind: "hosted", priority: 0 });
+    expect(endpoints[0]).toMatchObject({ kind: "lan", priority: 0 });
     expect(endpoints.at(-1)).toEqual({
       url: "http://openmausbot-abcd1234.local:8810",
       kind: "bonjour",
-      priority: 300,
+      priority: 50,
     });
   });
 });

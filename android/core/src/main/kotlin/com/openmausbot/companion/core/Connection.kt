@@ -86,10 +86,12 @@ data class Connection(
             )
             CompanionEndpointKind.LAN -> setOf(
                 CompanionEndpointKind.LAN,
+                CompanionEndpointKind.TAILNET,
                 CompanionEndpointKind.HOSTED,
             )
             CompanionEndpointKind.BONJOUR -> setOf(
                 CompanionEndpointKind.BONJOUR,
+                CompanionEndpointKind.TAILNET,
                 CompanionEndpointKind.HOSTED,
             )
         }
@@ -103,6 +105,21 @@ data class Connection(
             endpoints = endpoints?.let(policy::endpointsAllowedByRoutePolicy)?.take(MAX_ENDPOINTS),
             hosts = hosts?.let(policy::advertisedHostsAllowedByRoutePolicy)?.take(MAX_ENDPOINTS),
         )
+    }
+
+    /**
+     * Pairing on the home network is consent for this server, not for one of its
+     * addresses: the device token still authenticates every route, and Tailscale is
+     * a protected route to the same computer. Added by the restore migration so an
+     * already-paired phone starts working away from home without a second pairing.
+     */
+    fun withTailnetUpgrade(): Connection {
+        val kinds = allowedRouteKinds ?: return this
+        if (CompanionEndpointKind.TAILNET in kinds) return this
+        if (CompanionEndpointKind.LAN in kinds || CompanionEndpointKind.BONJOUR in kinds) {
+            return copy(allowedRouteKinds = kinds + CompanionEndpointKind.TAILNET)
+        }
+        return this
     }
 
     /** Apply a pairing response without letting its full interface list widen consent. */
@@ -126,7 +143,13 @@ data class Connection(
     /** A hand-entered route is fresh consent and replaces, rather than widens, the old policy. */
     fun resettingRoutePolicy(selected: CompanionEndpoint): Connection {
         val previousEndpoints = orderedEndpoints
-        val kinds = setOf(selected.kind, CompanionEndpointKind.HOSTED)
+        val kinds = when (selected.kind) {
+            CompanionEndpointKind.HOSTED -> setOf(CompanionEndpointKind.HOSTED)
+            CompanionEndpointKind.TAILNET -> setOf(CompanionEndpointKind.TAILNET, CompanionEndpointKind.HOSTED)
+            CompanionEndpointKind.LAN,
+            CompanionEndpointKind.BONJOUR,
+            -> setOf(selected.kind, CompanionEndpointKind.TAILNET, CompanionEndpointKind.HOSTED)
+        }
         val localURLs = if (selected.securityClass == CompanionEndpointSecurityClass.EXPLICIT_LOCAL) {
             setOf(selected.url)
         } else {

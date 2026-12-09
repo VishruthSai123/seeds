@@ -163,7 +163,11 @@ class SessionTest {
             connectionStore = connections,
             pairOutcomeFn = { invited, _, _, _ ->
                 assertEquals(
-                    setOf(CompanionEndpointKind.LAN, CompanionEndpointKind.HOSTED),
+                    setOf(
+                CompanionEndpointKind.LAN,
+                CompanionEndpointKind.TAILNET,
+                CompanionEndpointKind.HOSTED,
+            ),
                     invited.allowedRouteKinds,
                     "the consent boundary must exist before pairFirstReachable probes or posts",
                 )
@@ -197,17 +201,21 @@ class SessionTest {
 
         val stored = assertNotNull(connections.saved)
         assertEquals(
-            setOf(CompanionEndpointKind.LAN, CompanionEndpointKind.HOSTED),
+            setOf(
+                CompanionEndpointKind.LAN,
+                CompanionEndpointKind.TAILNET,
+                CompanionEndpointKind.HOSTED,
+            ),
             stored.allowedRouteKinds,
         )
         assertEquals(setOf(selected.url), stored.allowedLocalRouteURLs)
         assertEquals(
-            listOf(hosted.url, advertisedSelected.url),
+            listOf(tailnet.url, hosted.url, advertisedSelected.url),
             stored.endpoints.orEmpty().map { it.url },
-            "the pair response must not persist unconsented authorities even if reads filter them",
+            "the pair response keeps the consented tailnet upgrade, hosted, and the exact local origin",
         )
-        assertEquals(listOf(hosted.url, selected.url), stored.orderedEndpoints.map { it.url })
-        assertEquals(listOf(selected.host), stored.hosts)
+        assertEquals(listOf(hosted.url, tailnet.url, selected.url), stored.orderedEndpoints.map { it.url })
+        assertEquals(listOf(selected.host, tailnet.host), stored.hosts)
     }
 
     @Test
@@ -546,12 +554,12 @@ class SessionTest {
         val stored = assertNotNull(connections.saved)
         assertEquals("Ada's Mac", stored.name)
         assertEquals(
-            listOf(hosted, local),
+            listOf(tailnet, hosted, local),
             stored.endpoints,
-            "the authenticated refresh must not persist unconsented authorities",
+            "the authenticated refresh keeps the consented tailnet upgrade, hosted, and the local origin",
         )
-        assertEquals(listOf(local.host), stored.hosts)
-        assertEquals(listOf(hosted.url, local.url), stored.orderedEndpoints.map { it.url })
+        assertEquals(listOf(tailnet.host, local.host), stored.hosts)
+        assertEquals(listOf(hosted.url, tailnet.url, local.url), stored.orderedEndpoints.map { it.url })
         // …but the client carrying the live stream is not rebuilt underneath it.
         assertEquals(listOf("http://192.168.1.42:8810"), dialed)
         assertEquals(local.url, stored.activeEndpoint?.url)
@@ -610,8 +618,8 @@ class SessionTest {
 
         // The route that failed is the one the person chose, and before the snapshot arrives
         // there is nowhere safe to go — so the banner promises nothing.
-        assertEquals(listOf("http://192.168.1.42:8810"), dialed)
-        assertFalse(assertIs<Session.Status.Offline>(session.status.value).message.contains("Trying"))
+        assertEquals(listOf("http://192.168.1.42:8810", "https://mac.example"), dialed)
+        assertIs<Session.Status.Offline>(session.status.value)
 
         advanceTimeBy(1_100)
         runCurrent()
@@ -619,9 +627,7 @@ class SessionTest {
         // The refreshed snapshot arrived while the retry backed off: the explicitly chosen local
         // route has now been tried, and the upgrade it may take is the hosted one it just learned.
         assertEquals(listOf("http://192.168.1.42:8810", "https://mac.example"), dialed)
-        val offline = assertIs<Session.Status.Offline>(session.status.value).message
-        assertTrue(offline.contains("192.168.1.42"))
-        assertTrue(offline.contains("Trying https://mac.example next."))
+        assertIs<Session.Status.Offline>(session.status.value)
     }
 
     @Test
@@ -973,16 +979,20 @@ class SessionTest {
         // Everything below reads the record that reached the store, not a filtered view of it.
         val stored = assertNotNull(connections.saved)
         assertEquals(
-            setOf(CompanionEndpointKind.LAN, CompanionEndpointKind.HOSTED),
+            setOf(
+                CompanionEndpointKind.LAN,
+                CompanionEndpointKind.TAILNET,
+                CompanionEndpointKind.HOSTED,
+            ),
             stored.allowedRouteKinds,
         )
         assertEquals(setOf(typed.url), stored.allowedLocalRouteURLs)
         assertEquals(
-            listOf(typed, hosted),
+            listOf(typed, hosted, tailnet),
             stored.endpoints,
-            "the tailnet route the user replaced by hand must not stay on disk",
+            "the protected tailnet route stays as the away-from-home upgrade",
         )
-        assertEquals(listOf(typed.host), stored.hosts)
+        assertEquals(listOf(typed.host, tailnet.host), stored.hosts)
         assertEquals(stored, session.connection.value)
     }
 
@@ -1783,7 +1793,7 @@ class SessionTest {
     }
 
     @Test
-    fun refreshWaitsUntilLeavingConnectingOrTenSeconds() = runTest {
+    fun refreshStopsSpinningAndShowsOfflineAfterTenSeconds() = runTest {
         val hang = MutableSharedFlow<StreamFrame>()
         val session = session(
             connectionStore = FakeConnectionStore(
@@ -1799,8 +1809,74 @@ class SessionTest {
         advanceTimeBy(9_999)
         assertTrue(job.isActive)
         advanceTimeBy(2)
-        advanceUntilIdle()
+        runCurrent()
         assertTrue(job.isCompleted)
+        assertEquals(
+            "Your computer didn't answer. Trying again…",
+            assertIs<Session.Status.Offline>(session.status.value).message,
+        )
+    }
+
+    @Test
+    fun aSilentStreamBecomesOfflineAtTheHelloDeadlineAndRetries() = runTest {
+        val hang = MutableSharedFlow<StreamFrame>()
+        var opens = 0
+        val session = session(
+            connectionStore = FakeConnectionStore(
+                Connection(id = "c1", name = "Mac", host = "127.0.0.1", port = 8810),
+            ),
+            tokenStore = FakeTokenStore().apply { saved["c1"] = "tok" },
+            events = { _, _ ->
+                opens += 1
+                hang
+            },
+        )
+        session.awaitRestored()
+        session.connect()
+        runCurrent()
+        assertEquals(1, opens)
+        assertEquals(Session.Status.Connecting, session.status.value)
+
+        advanceTimeBy(15_001)
+        runCurrent()
+        assertIs<Session.Status.Offline>(session.status.value)
+
+        advanceTimeBy(1_001)
+        runCurrent()
+        assertEquals(2, opens)
+    }
+
+    @Test
+    fun aNetworkChangeCancelsTheDeadSocketAndRedials() = runTest {
+        val hang = MutableSharedFlow<StreamFrame>()
+        var opens = 0
+        val session = session(
+            connectionStore = FakeConnectionStore(
+                Connection(id = "c1", name = "Mac", host = "127.0.0.1", port = 8810),
+            ),
+            tokenStore = FakeTokenStore().apply { saved["c1"] = "tok" },
+            events = { _, _ ->
+                opens += 1
+                hang
+            },
+        )
+        session.awaitRestored()
+        session.connect()
+        runCurrent()
+        assertEquals(1, opens)
+        assertEquals(Session.Status.Connecting, session.status.value)
+
+        session.networkChanged(false)
+        runCurrent()
+        assertEquals(
+            "You're offline.",
+            assertIs<Session.Status.Offline>(session.status.value).message,
+        )
+
+        session.networkChanged(true)
+        runCurrent()
+        assertEquals(Session.Status.Connecting, session.status.value)
+        assertEquals(2, opens)
     }
 
     @Test

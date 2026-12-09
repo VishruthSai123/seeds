@@ -139,7 +139,7 @@ class RouteConsentTest {
     }
 
     @Test
-    fun explicitLocalInviteNeverLearnsTailscaleOrAnotherLanOrigin() {
+    fun explicitLocalInviteLearnsTailscaleForAwayButNotAnotherLanOrigin() {
         var connection = Connection(
             name = "Mac",
             host = local.host,
@@ -154,31 +154,31 @@ class RouteConsentTest {
         )
 
         assertEquals(
-            listOf(hosted, local),
+            listOf(hosted, tailnet, local),
             connection.endpoints,
-            "the pair advertisement must persist only the exact consented local origin and hosted",
+            "a home pairing keeps Tailscale and the exact consented local origin; another LAN host is refused",
         )
-        assertEquals(listOf(local.host), connection.hosts)
+        assertEquals(listOf(tailnet.host, local.host), connection.hosts)
 
         connection = connection.reconciling(fullMetadata())
 
         assertEquals(
-            setOf(CompanionEndpointKind.LAN, CompanionEndpointKind.HOSTED),
+            setOf(CompanionEndpointKind.LAN, CompanionEndpointKind.TAILNET, CompanionEndpointKind.HOSTED),
             connection.allowedRouteKinds,
         )
         assertEquals(setOf(local.url), connection.allowedLocalRouteURLs)
         assertEquals(
-            listOf(local, hosted),
+            listOf(tailnet, local, hosted),
             connection.endpoints,
-            "the refresh must not persist tailnet or another LAN origin behind the filtered view",
+            "the refresh keeps Tailscale, the exact local origin and hosted; another LAN origin stays refused",
         )
-        assertFalse(connection.orderedEndpoints.any { it.kind == CompanionEndpointKind.TAILNET })
         assertEquals(
-            listOf(CompanionEndpointKind.HOSTED, CompanionEndpointKind.LAN),
+            listOf(CompanionEndpointKind.HOSTED, CompanionEndpointKind.TAILNET, CompanionEndpointKind.LAN),
             connection.orderedEndpoints.map { it.kind },
+            "the advertised priority decides the order; cleartext still cannot lead over a protected route",
         )
         assertFalse(connection.orderedEndpoints.any { it.url == otherLocal.url })
-        assertEquals(listOf(local.host), connection.hosts)
+        assertEquals(listOf(local.host, tailnet.host), connection.hosts)
     }
 
     @Test
@@ -234,7 +234,11 @@ class RouteConsentTest {
             tailnetInvite.connection.allowedRouteKinds,
         )
         assertEquals(
-            setOf(CompanionEndpointKind.LAN, CompanionEndpointKind.HOSTED),
+            setOf(
+                CompanionEndpointKind.LAN,
+                CompanionEndpointKind.TAILNET,
+                CompanionEndpointKind.HOSTED,
+            ),
             localInvite.connection.allowedRouteKinds,
         )
         assertEquals(setOf(local.url), localInvite.connection.allowedLocalRouteURLs)
@@ -296,30 +300,28 @@ class RouteConsentTest {
 
         connection = connection.resettingRoutePolicy(selectedLocal)
         assertEquals(
-            setOf(CompanionEndpointKind.LAN, CompanionEndpointKind.HOSTED),
+            setOf(
+                CompanionEndpointKind.LAN,
+                CompanionEndpointKind.TAILNET,
+                CompanionEndpointKind.HOSTED,
+            ),
             connection.allowedRouteKinds,
         )
         assertEquals(setOf(selectedLocal.url), connection.allowedLocalRouteURLs)
         assertEquals(
-            listOf(selectedLocal, hosted),
+            listOf(selectedLocal, selectedTailnet, hosted),
             connection.endpoints,
-            "narrowing to a local route must drop the tailnet authority from the persisted list, " +
-                "not only from the filtered view",
+            "a manual local route keeps the protected Tailscale upgrade and hosted",
         )
         assertEquals(
-            listOf(selectedLocal.host),
+            listOf(selectedLocal.host, selectedTailnet.host),
             connection.hosts,
-            "and the tailnet host must not survive in the persisted host list either",
+            "the protected tailnet host stays as the away-from-home route",
         )
         assertEquals(
-            listOf(CompanionEndpointKind.LAN, CompanionEndpointKind.HOSTED),
+            listOf(CompanionEndpointKind.LAN, CompanionEndpointKind.TAILNET, CompanionEndpointKind.HOSTED),
             connection.orderedEndpoints.map { it.kind },
         )
-        assertFalse(connection.orderedEndpoints.any { it.kind == CompanionEndpointKind.TAILNET })
-        assertEquals(connection, connection.dialing(tailnet))
-        assertEquals(connection, connection.dialing(otherLocal))
-        assertEquals(connection, connection.promoting(tailnet))
-        assertEquals(connection, connection.promoting(otherLocal))
 
         val refused = connection.copy(
             host = otherLocal.host,

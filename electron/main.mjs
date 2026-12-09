@@ -2350,10 +2350,17 @@ ipcMain.handle("routines:keep-awake", localOnly("routines:keep-awake", async (_e
   return routineWake.poll();
 }));
 phoneLinkRoutes.install(ipcMain, localOnly);
-ipcMain.handle("companion:pairing", localOnly("companion:pairing", (_event, open, expectedToken) => {
+ipcMain.handle("companion:pairing", localOnly("companion:pairing", async (_event, open, expectedToken) => {
   const refusal = open ? managedRemoteAccessRefusal() : null;
   if (refusal) throw new Error(refusal);
   phoneLinkRoutes.touched();
+  // Opening the Add-a-phone screen is the moment to make the away-from-home route
+  // available. Tailscale still has to be installed, signed in and ready; when it is,
+  // the code that follows carries the tailnet endpoint instead of LAN only.
+  if (open && !companionRouteOn("tailscale")) {
+    const checked = await checkTailscale();
+    if (checked.state === "ready") await phoneLinkRoutes.setTailscale(true).catch(() => {});
+  }
   return companionPairing(Boolean(open), expectedToken).then(decorateDesktopCompanionState);
 }));
 ipcMain.handle("companion:cloud-desktop", localOnly("companion:cloud-desktop", (_event, deviceId, allowed) =>
