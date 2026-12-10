@@ -468,7 +468,10 @@ internal fun CallScreen(bot: Bot, onDismiss: () -> Unit) {
                 advance(CallEvent.MicStarted)
                 CallAudioService.start(context, current.name)
             }
-            DictationStage.SPEECH -> advance(CallEvent.SpeechStarted)
+            DictationStage.SPEECH -> {
+                note = null
+                advance(CallEvent.SpeechStarted)
+            }
             DictationStage.TRANSCRIBING -> advance(CallEvent.TranscribeStarted)
             DictationStage.IDLE -> Unit
         }
@@ -705,8 +708,8 @@ internal fun CallScreen(bot: Bot, onDismiss: () -> Unit) {
         }
     }
 
-    LaunchedEffect(speaking) {
-        if (speaking) {
+    LaunchedEffect(speaking, routeLabel) {
+        if (speaking && routeLabel == "Speaker") {
             bargeIn = interruptMonitor.start {
                 CallTrace.mark("barge_in")
                 clearSpeech(muteOldTurn = true)

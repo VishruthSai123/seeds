@@ -253,7 +253,7 @@ private fun LoadedChat(
     var showingPlus by remember(threadId) { mutableStateOf(false) }
     // The bot on the line. Not saveable: a call does not survive a rotation's
     // teardown of the audio session any better than a phone call would.
-    var showingCall by remember { mutableStateOf(false) }
+    var showingCall by rememberSaveable { mutableStateOf(false) }
     val focusManager = LocalFocusManager.current
     val context = LocalContext.current
     val uriHandler = LocalUriHandler.current

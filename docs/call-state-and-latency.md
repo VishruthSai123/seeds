@@ -199,7 +199,8 @@ The emulator pass (Pixel API 35, host LAN, real paired server) measured:
 | `speech_request` → first clip, first long-story chunk | 1.3 s (one cold run: 20 s, capped at 15 s and covered by the cached acknowledgement) |
 | Narration event → phone `speech_request` | 91–200 ms |
 | `end` narration → final-answer first clip | 0.85 s |
-| Tap barge-in → `INTERRUPTED` → `LISTENING` | 194 ms |
+| Tap barge-in → `INTERRUPTED` → `LISTENING` | 139–194 ms |
+| Voice barge-in | speaker route only; Bluetooth/headset use tap (echo cancellation is not reliable there) |
 | 30 s of silence | stays `LISTENING`; no `TRANSCRIBING`, no error |
 | Background / screen off | stays `LISTENING`; `CallAudioService` foreground with `microphone|mediaPlayback` |
 | Airplane mode | `RECONNECTING`; on restore `READY → LISTENING` |

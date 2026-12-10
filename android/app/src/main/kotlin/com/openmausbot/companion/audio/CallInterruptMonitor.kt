@@ -157,10 +157,10 @@ class CallInterruptMonitor(@Suppress("UNUSED_PARAMETER") context: Context) {
     private companion object {
         const val SAMPLE_RATE = 16_000
         const val FRAME_SAMPLES = 320
-        /** 60 ms: the speaker's first syllable is not an interruption. */
-        const val WARMUP_FRAMES = 3
+        /** 80 ms after the reply starts: the speaker's first syllable is not an interruption. */
+        const val WARMUP_FRAMES = 4
         const val SPEECH_RMS = 0.035f
-        /** 60 ms of loud frames; with the 60 ms warmup, barge-in lands at about 120 ms. */
+        /** 60 ms of loud frames; with the 80 ms warmup, barge-in lands at about 140 ms. */
         const val SPEECH_FRAMES = 3
     }
 }
