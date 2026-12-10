@@ -18,8 +18,11 @@ import androidx.lifecycle.LifecycleOwner
 import com.openmausbot.companion.core.Dictation
 import java.util.Locale
 import java.util.concurrent.atomic.AtomicReference
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 
 /**
@@ -101,6 +104,10 @@ class SpeechDictation internal constructor(
     private val _isStarting = MutableStateFlow(false)
     private val _transcript = MutableStateFlow("")
     private val _error = MutableStateFlow<String?>(null)
+    private val _stage = MutableStateFlow(DictationStage.IDLE)
+    private val _level = MutableStateFlow(0f)
+    private val _interruptions = MutableSharedFlow<Unit>(extraBufferCapacity = 1)
+    @Volatile private var callActive = false
 
     /** Composer text captured when listening started. Frozen for the session. */
     @Volatile
@@ -112,6 +119,9 @@ class SpeechDictation internal constructor(
     override val isStarting: StateFlow<Boolean> = _isStarting.asStateFlow()
     override val transcript: StateFlow<String> = _transcript.asStateFlow()
     override val error: StateFlow<String?> = _error.asStateFlow()
+    override val stage: StateFlow<DictationStage> = _stage.asStateFlow()
+    override val level: StateFlow<Float> = _level.asStateFlow()
+    override val interruptions: SharedFlow<Unit> = _interruptions.asSharedFlow()
 
     override fun toggle(capturing: String) {
         synchronized(lock) {
@@ -144,6 +154,7 @@ class SpeechDictation internal constructor(
     override fun listenForTurn(endpointGapMillis: Long, onTurn: (String) -> Unit) {
         synchronized(lock) {
             if (_isListening.value || _isStarting.value) return
+            callActive = true
             turnGapMillis = endpointGapMillis
             onTurnEnded = onTurn
             startLocked("")
@@ -235,6 +246,7 @@ class SpeechDictation internal constructor(
 
     /** Backgrounding / leaving visibility — iOS `scenePhase != .active`. */
     override fun onStop(owner: LifecycleOwner) {
+        if (callActive) return
         if (screenLifecycle.get() === owner.lifecycle) stop()
     }
 
@@ -256,7 +268,9 @@ class SpeechDictation internal constructor(
         postMain {
             synchronized(lock) {
                 if (sessionGen != generation || stopping) return@synchronized
+                val wasCall = callActive
                 stopLocked()
+                if (wasCall) _interruptions.tryEmit(Unit)
             }
         }
     }
@@ -266,6 +280,8 @@ class SpeechDictation internal constructor(
         _error.value = null
         base = capturing.trim()
         _transcript.value = ""
+        _level.value = 0f
+        _stage.value = DictationStage.STARTING
         lastTranscriptChange = clock()
         _isStarting.value = true
         stopping = false
@@ -281,6 +297,7 @@ class SpeechDictation internal constructor(
                         if (!granted) {
                             _isStarting.value = false
                             _error.value = MIC_DENIED_MESSAGE
+                            _stage.value = DictationStage.IDLE
                             return@synchronized
                         }
                         beginCaptureLocked(gen)
@@ -301,6 +318,7 @@ class SpeechDictation internal constructor(
         if (openers.isEmpty()) {
             _isStarting.value = false
             _error.value = NO_RECOGNIZER_MESSAGE
+            _stage.value = DictationStage.IDLE
             return
         }
         val locales = Dictation.localeCandidates(
@@ -329,6 +347,7 @@ class SpeechDictation internal constructor(
         if (openerIndex >= openers.size) {
             _isStarting.value = false
             _error.value = NO_RECOGNIZER_MESSAGE
+            _stage.value = DictationStage.IDLE
             return
         }
         if (localeIndex >= locales.size) {
@@ -349,6 +368,7 @@ class SpeechDictation internal constructor(
             next.destroy()
             _isStarting.value = false
             _error.value = START_FAILED_MESSAGE
+            _stage.value = DictationStage.IDLE
             return
         }
 
@@ -380,6 +400,7 @@ class SpeechDictation internal constructor(
             }
             _isStarting.value = false
             _isListening.value = true
+            _stage.value = DictationStage.LISTENING
         } catch (_: Exception) {
             teardownLocked(abandonFocus = true)
             // startListening threw — try the next locale, then the next engine.
@@ -395,6 +416,9 @@ class SpeechDictation internal constructor(
         _isStarting.value = false
         stopping = true
         _isListening.value = false
+        _stage.value = DictationStage.IDLE
+        _level.value = 0f
+        callActive = false
         teardownLocked(abandonFocus = true)
     }
 
@@ -445,6 +469,8 @@ class SpeechDictation internal constructor(
                     _transcript.value = updated
                     lastTranscriptChange = clock()
                 }
+                _stage.value = if (updated.isBlank()) DictationStage.LISTENING else DictationStage.SPEECH
+                if (updated.isNotBlank()) _level.value = maxOf(_level.value, 0.25f)
             }
         }
 
@@ -458,6 +484,7 @@ class SpeechDictation internal constructor(
                         Dictation.updateTranscript(_transcript.value, text)
                     }
                 }
+                _stage.value = DictationStage.TRANSCRIBING
                 // Composer dictation does not wait for a later final beyond
                 // this — matching iOS stopping when the recognizer finalizes;
                 // on a call, that is the turn ending.

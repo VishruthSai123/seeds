@@ -38,7 +38,7 @@ class CallRulesTest {
         fresh: List<Message> = emptyList(),
         pendingCard: Message? = null,
         announced: Set<String> = emptySet(),
-        phase: CallPhase = CallPhase.WORKING,
+        phase: CallPhase = CallPhase.THINKING,
         busy: Boolean = false,
         speakerSpeaking: Boolean = false,
         userSpeaking: Boolean = false,
@@ -55,10 +55,10 @@ class CallRulesTest {
         )
         assertEquals(
             CallAction.Announce("Scout has a question. Open the chat to answer it."),
-            react(pendingCard = card("m2", "req-2", tool = null), phase = CallPhase.WORKING),
+            react(pendingCard = card("m2", "req-2", tool = null), phase = CallPhase.THINKING),
         )
         assertEquals(CallAction.None, react(pendingCard = permission, announced = setOf("req-1"), phase = CallPhase.LISTENING))
-        assertEquals(CallAction.None, react(pendingCard = permission, phase = CallPhase.SPEAKING))
+        assertEquals(CallAction.None, react(pendingCard = permission, phase = CallPhase.AGENT_SPEAKING))
         assertEquals(CallAction.None, react(pendingCard = permission, phase = CallPhase.LISTENING, userSpeaking = true))
     }
 
@@ -66,7 +66,7 @@ class CallRulesTest {
     fun `a reply is read, the newest one, and never the person's own words`() {
         assertEquals(CallAction.SayReply("Second."), react(fresh = listOf(text("a", body = "First."), text("b", body = "Second."))))
         assertEquals(CallAction.None, react(fresh = listOf(text("u", role = Message.Role.USER, body = "hi")), busy = false, phase = CallPhase.LISTENING))
-        assertEquals(CallAction.Listen, react(fresh = listOf(text("e", body = "   ")), phase = CallPhase.WORKING))
+        assertEquals(CallAction.Listen, react(fresh = listOf(text("e", body = "   ")), phase = CallPhase.THINKING))
         assertEquals(CallAction.None, react(fresh = listOf(text("b", body = "Second.")), phase = CallPhase.LISTENING, userSpeaking = true))
     }
 
@@ -103,7 +103,7 @@ class CallRulesTest {
                 spokenNarrations = setOf("item-1"),
             ),
         )
-        assertEquals(CallAction.None, react(fresh = listOf(chip("c", null)), phase = CallPhase.WORKING, busy = true))
+        assertEquals(CallAction.None, react(fresh = listOf(chip("c", null)), phase = CallPhase.THINKING, busy = true))
         assertEquals(
             CallAction.None,
             react(fresh = listOf(chip("c", "Reading", itemId = "item-1", ok = true)), phase = CallPhase.LISTENING, busy = true),
@@ -199,20 +199,47 @@ class CallRulesTest {
     @Test
     fun `busy keeps the microphone open, idle reopens it once the speaker is quiet`() {
         assertEquals(CallAction.None, react(phase = CallPhase.LISTENING, busy = true))
-        assertEquals(CallAction.None, react(phase = CallPhase.SENDING, busy = true))
-        assertEquals(CallAction.None, react(phase = CallPhase.WORKING, busy = true))
-        assertEquals(CallAction.Listen, react(phase = CallPhase.WORKING, busy = false))
-        assertEquals(CallAction.Listen, react(phase = CallPhase.SENDING, busy = false))
-        assertEquals(CallAction.None, react(phase = CallPhase.WORKING, busy = false, speakerSpeaking = true))
+        assertEquals(CallAction.None, react(phase = CallPhase.TRANSCRIBING, busy = true))
+        assertEquals(CallAction.None, react(phase = CallPhase.THINKING, busy = true))
+        assertEquals(CallAction.Listen, react(phase = CallPhase.THINKING, busy = false))
+        assertEquals(CallAction.Listen, react(phase = CallPhase.TRANSCRIBING, busy = false))
+        assertEquals(CallAction.None, react(phase = CallPhase.THINKING, busy = false, speakerSpeaking = true))
         assertEquals(CallAction.None, react(phase = CallPhase.LISTENING, busy = false))
+    }
+
+    @Test
+    fun `streamed speech cuts at the first short sentence and leaves the tail`() {
+        assertEquals(18, CallRules.speechCut("I'll open Notepad. Then I will wait.", flush = false))
+        assertEquals(90, CallRules.speechCut("word ".repeat(40), flush = false))
+        assertEquals(0, CallRules.speechCut("Too short", flush = false))
+        assertEquals(9, CallRules.speechCut("Too short", flush = true))
+    }
+
+    @Test
+    fun `the terminal answer tail is anchored to the last answer in the stream`() {
+        val stream = "I'll check the logs. Reading them now. The log shows three failures."
+        val answer = "The log shows three failures."
+        assertEquals("", CallRules.answerTail(answer, stream, stream.length))
+        assertEquals("three failures.", CallRules.answerTail(answer, stream, stream.length - 15))
+        assertEquals(answer, CallRules.answerTail(answer, "I'll check.", 0))
+        assertEquals(answer, CallRules.answerTail(answer, "unrelated words", 40))
+    }
+
+    @Test
+    fun `raw code, JSON, URLs and commands are never streamed to the voice`() {
+        assertTrue(CallRules.speakableStream("I'll open Notepad now."))
+        assertFalse(CallRules.speakableStream("{\"path\": \"secret.txt\"}"))
+        assertFalse(CallRules.speakableStream("see https://example.com"))
+        assertFalse(CallRules.speakableStream("run npm test"))
+        assertFalse(CallRules.speakableStream("```kotlin\nfun main() {}\n```"))
     }
 
     @Test
     fun `the phase line and the notes read as the Swift's`() {
         assertEquals("Listening…", CallRules.phaseText(CallPhase.LISTENING, "Scout"))
-        assertEquals("Scout is working…", CallRules.phaseText(CallPhase.WORKING, "Scout"))
+        assertEquals("Scout is working…", CallRules.phaseText(CallPhase.THINKING, "Scout"))
         assertEquals("Set up a voice in Settings → Voice to hear Scout.", CallRules.noVoiceNote("Scout"))
-        assertEquals(850L, CallRules.ENDPOINT_GAP_MILLIS)
+        assertEquals(550L, CallRules.ENDPOINT_GAP_MILLIS)
     }
 
     @Test

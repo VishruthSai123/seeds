@@ -19,6 +19,11 @@ describe("speakable", () => {
     expect(out).not.toContain("npm test");
   });
 
+  it("never reads a JSON object or array aloud", () => {
+    expect(speakable('{"path":"secret.txt","ok":true}')).toBe("");
+    expect(speakable('["one","two"]')).toBe("");
+  });
+
   it("keeps a link's words and drops its URL", () => {
     expect(speakable("See [the README](https://example.com/a/b?c=d) for more")).toBe(
       "See the README for more",

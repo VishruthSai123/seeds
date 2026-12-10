@@ -48,6 +48,13 @@ export function createCallNarrationHub({ broadcast, now = Date.now, intervalMs =
       active.get(threadId)?.state.pause();
     },
 
+    /** A tool completed; held briefly so the final answer can cancel it. */
+    toolFinished(input: { threadId: string; at?: number; ok?: boolean; itemId?: string; messageId?: string }): void {
+      const call = active.get(input.threadId);
+      if (!call) return;
+      call.state.finished({ ...input, at: input.at ?? now() });
+    },
+
     /** The turn's terminal answer or completion: cancel pending progress and stop the timer. */
     end(threadId: string, at: number = now()): void {
       const call = active.get(threadId);

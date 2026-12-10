@@ -4,6 +4,7 @@ import android.content.Context
 import android.media.AudioFormat
 import android.media.AudioRecord
 import android.media.MediaRecorder
+import android.os.SystemClock
 import androidx.lifecycle.DefaultLifecycleObserver
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleOwner
@@ -17,8 +18,11 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -53,13 +57,21 @@ class SarvamDictation(
     private var captureJob: Job? = null
     @Volatile private var finishRequested = false
     @Volatile private var discard = false
+    @Volatile private var callActive = false
+    @Volatile private var partialInFlight = false
+    @Volatile private var finalizing = false
+    private var partialCount = 0
+    private var lastPartialAt = 0L
     private var endpointMs: Long? = null
-    private var onTurn: ((String) -> Unit)? = null
+    @Volatile private var onTurn: ((String) -> Unit)? = null
 
     private val _isListening = MutableStateFlow(false)
     private val _isStarting = MutableStateFlow(false)
     private val _transcript = MutableStateFlow("")
     private val _error = MutableStateFlow<String?>(null)
+    private val _stage = MutableStateFlow(DictationStage.IDLE)
+    private val _level = MutableStateFlow(0f)
+    private val _interruptions = MutableSharedFlow<Unit>(extraBufferCapacity = 1)
 
     override var base: String = ""
         private set
@@ -68,6 +80,9 @@ class SarvamDictation(
     override val isStarting: StateFlow<Boolean> = _isStarting.asStateFlow()
     override val transcript: StateFlow<String> = _transcript.asStateFlow()
     override val error: StateFlow<String?> = _error.asStateFlow()
+    override val stage: StateFlow<DictationStage> = _stage.asStateFlow()
+    override val level: StateFlow<Float> = _level.asStateFlow()
+    override val interruptions: SharedFlow<Unit> = _interruptions.asSharedFlow()
 
     override fun toggle(capturing: String) {
         if (_isStarting.value) return
@@ -84,11 +99,14 @@ class SarvamDictation(
             generation += 1
             discard = true
             finishRequested = true
+            callActive = false
             onTurn = null
             active = record
             record = null
             _isListening.value = false
             _isStarting.value = false
+            _stage.value = DictationStage.IDLE
+            _level.value = 0f
         }
         runCatching { active?.stop() }
         focus.abandon()
@@ -100,6 +118,7 @@ class SarvamDictation(
     }
 
     override fun listenForTurn(endpointGapMillis: Long, onTurn: (String) -> Unit) {
+        callActive = true
         start(capturing = "", endpoint = endpointGapMillis, turn = onTurn)
     }
 
@@ -107,6 +126,7 @@ class SarvamDictation(
         synchronized(lock) {
             if (onTurn == null) return false
             finishRequested = true
+            _stage.value = DictationStage.TRANSCRIBING
             runCatching { record?.stop() }
             return true
         }
@@ -134,6 +154,7 @@ class SarvamDictation(
     }
 
     override fun onStop(owner: LifecycleOwner) {
+        if (callActive) return
         if (screenLifecycle.get() === owner.lifecycle) stop()
     }
 
@@ -155,10 +176,16 @@ class SarvamDictation(
             base = capturing.trim()
             _transcript.value = ""
             _error.value = null
+            _stage.value = DictationStage.STARTING
+            _level.value = 0f
             endpointMs = endpoint
             onTurn = turn
             finishRequested = false
             discard = false
+            finalizing = false
+            partialInFlight = false
+            partialCount = 0
+            lastPartialAt = 0L
             _isStarting.value = true
             needsPermission = !hasRecordAudio()
         }
@@ -229,6 +256,7 @@ class SarvamDictation(
             record = recorder
             _isStarting.value = false
             _isListening.value = true
+            _stage.value = DictationStage.LISTENING
         }
         captureJob = scope.launch(Dispatchers.IO) { capture(gen, recorder, sampleRate) }
     }
@@ -238,9 +266,10 @@ class SarvamDictation(
         val frame = ShortArray(FRAME_SAMPLES)
         val endpoint = endpointMs
         var spoke = false
-        var loud = 0
+        var speechMs = 0L
         var quietMs = 0L
         var elapsedMs = 0L
+        var lastLevelAt = -1L
         try {
             while (!finishRequested && !discard) {
                 val read = recorder.read(frame, 0, frame.size)
@@ -248,17 +277,36 @@ class SarvamDictation(
                 val frameMs = read * 1000L / sampleRate
                 elapsedMs += frameMs
                 val level = rms(frame, read)
+                if (elapsedMs - lastLevelAt >= LEVEL_INTERVAL_MS) {
+                    _level.value = level.coerceIn(0f, 1f)
+                    lastLevelAt = elapsedMs
+                }
                 if (level > SPEECH_RMS) {
-                    loud += 1
+                    speechMs += frameMs
                     quietMs = 0L
-                    if (loud >= SPEECH_FRAMES) spoke = true
-                } else {
-                    loud = 0
-                    if (spoke) quietMs += frameMs
+                    if (!spoke && speechMs >= MIN_SPEECH_MS) {
+                        spoke = true
+                        _stage.value = DictationStage.SPEECH
+                    }
+                } else if (spoke) {
+                    quietMs += frameMs
+                    if (quietMs >= SPEECH_HANGOVER_MS && _stage.value == DictationStage.SPEECH) {
+                        _stage.value = DictationStage.LISTENING
+                    }
                 }
                 frames += frame.copyOf(read)
                 if (!spoke && frames.size > PREROLL_FRAMES) frames.removeAt(0)
+                if (endpoint != null && spoke && onTurn != null && elapsedMs <= PARTIAL_WINDOW_MS) {
+                    val now = SystemClock.elapsedRealtime()
+                    if (!partialInFlight && partialCount < MAX_PARTIALS && now - lastPartialAt >= PARTIAL_INTERVAL_MS) {
+                        partialInFlight = true
+                        partialCount += 1
+                        lastPartialAt = now
+                        launchPartial(gen, frames.toList(), sampleRate)
+                    }
+                }
                 if (endpoint != null && spoke && quietMs >= endpoint) break
+                if (endpoint != null && !spoke && elapsedMs >= IDLE_TURN_MS) break
                 if (elapsedMs >= MAX_TURN_MS) break
             }
         } catch (_: Throwable) {
@@ -271,18 +319,20 @@ class SarvamDictation(
         }
 
         if (discard || gen != generation) return
-        withContext(Dispatchers.Main) {
-            if (gen != generation) return@withContext
-            _isListening.value = false
-            _isStarting.value = true
-        }
+        finalizing = true
         if (!spoke || frames.isEmpty()) {
             withContext(Dispatchers.Main) { deliver(gen, "") }
             return
         }
-        val wav = wav(frames, sampleRate)
+        withContext(Dispatchers.Main) {
+            if (gen != generation) return@withContext
+            _isListening.value = false
+            _isStarting.value = true
+            _stage.value = DictationStage.TRANSCRIBING
+            _level.value = 0f
+        }
         val text = try {
-            session.transcribe(wav)
+            session.transcribe(wav(frames, sampleRate))
         } catch (error: Throwable) {
             if (error is CancellationException) throw error
             withContext(Dispatchers.Main) {
@@ -291,6 +341,27 @@ class SarvamDictation(
             return
         }
         withContext(Dispatchers.Main) { deliver(gen, text) }
+    }
+
+    /**
+     * A short, overlapping REST transcription while the person speaks. It is
+     * not a provider stream: it gives the call real words and a real level
+     * before the final clip, with the same key and the same route. The final
+     * transcript always wins; a late partial is discarded by [finalizing].
+     */
+    private fun launchPartial(gen: Int, snapshot: List<ShortArray>, sampleRate: Int) {
+        scope.launch(Dispatchers.IO) {
+            try {
+                val text = session.transcribe(wav(snapshot, sampleRate))
+                if (text.isNotBlank() && gen == generation && !finalizing && !discard) {
+                    _transcript.value = text
+                }
+            } catch (_: Throwable) {
+                // A partial is best effort; the final clip is the contract.
+            } finally {
+                partialInFlight = false
+            }
+        }
     }
 
     private fun finishCapture() {
@@ -306,6 +377,8 @@ class SarvamDictation(
             if (gen != generation) return
             _isListening.value = false
             _isStarting.value = false
+            _stage.value = DictationStage.IDLE
+            _level.value = 0f
             _transcript.value = text
             callback = onTurn
             onTurn = null
@@ -322,6 +395,8 @@ class SarvamDictation(
         _error.value = message
         _isListening.value = false
         _isStarting.value = false
+        _stage.value = DictationStage.IDLE
+        _level.value = 0f
         val callback = onTurn
         onTurn = null
         if (callback != null) {
@@ -332,15 +407,20 @@ class SarvamDictation(
     }
 
     private fun onAudioInterrupted(gen: Int) {
+        var wasCall = false
         synchronized(lock) {
             if (gen != generation) return
+            wasCall = callActive
             discard = true
             finishRequested = true
             runCatching { record?.stop() }
             _isListening.value = false
             _isStarting.value = false
+            _stage.value = DictationStage.IDLE
+            _level.value = 0f
             onTurn = null
         }
+        if (wasCall) _interruptions.tryEmit(Unit)
     }
 
     private fun rms(frame: ShortArray, read: Int): Float {
@@ -379,10 +459,19 @@ class SarvamDictation(
         const val SAMPLE_RATE = 16_000
         const val FRAME_SAMPLES = 1_024
         const val SPEECH_RMS = 0.015f
-        const val SPEECH_FRAMES = 3
+        /** A cough is not a turn; 240 ms of voiced frames is. */
+        const val MIN_SPEECH_MS = 240L
+        /** About 350 ms of quiet is the visual end of speech, before the endpoint. */
+        const val SPEECH_HANGOVER_MS = 350L
+        const val LEVEL_INTERVAL_MS = 80L
         /** About half a second of audio kept before the first loud frame. */
         const val PREROLL_FRAMES = 8
         /** Sarvam's REST speech-to-text accepts clips up to 30 s. */
         const val MAX_TURN_MS = 25_000L
+        /** A silent turn cycles the recorder so a dead AudioRecord cannot wedge the call. */
+        const val IDLE_TURN_MS = 20_000L
+        const val PARTIAL_INTERVAL_MS = 900L
+        const val PARTIAL_WINDOW_MS = 8_000L
+        const val MAX_PARTIALS = 4
     }
 }

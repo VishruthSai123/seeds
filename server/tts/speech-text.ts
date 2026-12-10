@@ -61,6 +61,9 @@ const ENDS_SENTENCE = /[.!?:;]\s*$/;
 
 export function speakable(input: string): string {
   if (!input) return "";
+  const raw = input.trim();
+  // A JSON object or array is data, not prose: a voice must not read keys and values aloud.
+  if ((raw.startsWith("{") && raw.endsWith("}")) || (raw.startsWith("[") && raw.endsWith("]"))) return "";
   let text = input;
 
   // Fenced code first: nothing inside it may meet the rules below.

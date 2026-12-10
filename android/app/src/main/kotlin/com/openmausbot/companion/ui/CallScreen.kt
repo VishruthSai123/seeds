@@ -2,6 +2,7 @@ package com.openmausbot.companion.ui
 
 import android.graphics.BitmapFactory
 import android.os.SystemClock
+import android.util.Log
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
@@ -20,6 +21,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.systemBarsPadding
@@ -36,10 +38,12 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -61,6 +65,7 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import com.openmausbot.companion.R
+import com.openmausbot.companion.audio.CallAudioRoute
 import com.openmausbot.companion.audio.CallInterruptMonitor
 import com.openmausbot.companion.audio.CallSpeaker
 import com.openmausbot.companion.core.Bot
@@ -68,24 +73,46 @@ import com.openmausbot.companion.core.CallNarration
 import com.openmausbot.companion.core.Chat
 import com.openmausbot.companion.core.Message
 import com.openmausbot.companion.core.SendReceipt
+import com.openmausbot.companion.core.Session
+import com.openmausbot.companion.dictation.DictationStage
+import com.openmausbot.companion.lifecycle.CallAudioService
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
+
+private const val SPEECH_PROGRESS = 60
+private const val SPEECH_START = 90
+private const val SPEECH_ANSWER = 200
+private const val ACK_DELAY_MS = 900L
+private const val PREPARE_TIMEOUT_MS = 10_000L
+private const val CLIP_TIMEOUT_MS = 15_000L
+
+private data class SpeechRequest(
+    val text: String,
+    val key: String,
+    val priority: Int,
+    val expiresAt: Long = Long.MAX_VALUE,
+    val clip: ByteArray? = null,
+    val epoch: Int = 0,
+)
+
+private const val SPEECH_IDLE_MS = 600L
 
 /**
- * Call mode — the bot on the line, on the phone. The microphone is open while
- * the bot works and closed only while it speaks, so a correction can reach a
- * running turn at the moment it matters. Saying something over the bot stops
- * it (with echo cancellation), and a tap always does.
- *
- * Turn-taking is the silence endpointer in [com.openmausbot.companion.dictation.SarvamDictation.listenForTurn]:
- * the turn ends [CallRules.ENDPOINT_GAP_MILLIS] after the transcript last
- * changed, and the mic button sends it at once. Steered or queued is the
- * harness's receipt, shown instead of guessed. A small live picture of this
- * computer sits in the corner, and opens full-screen without ending the call.
- * Approvals and questions are announced, not answered by voice; answering
- * them happens in the chat.
+ * Call mode — the bot on the line. The microphone is live while the bot works
+ * and closes only while it speaks, so a correction can reach a running turn at
+ * the moment it matters. Saying something over the bot stops it, and a tap
+ * always does. Every phase in [CallFlow] has an entry condition, a watchdog and
+ * a way back to listening.
  */
+@OptIn(ExperimentalCoroutinesApi::class)
 @Composable
 internal fun CallScreen(bot: Bot, onDismiss: () -> Unit) {
     val environment = LocalCompanion.current
@@ -95,15 +122,22 @@ internal fun CallScreen(bot: Bot, onDismiss: () -> Unit) {
     val scope = rememberCoroutineScope()
     val speaker = remember { CallSpeaker(context) }
     val interruptMonitor = remember { CallInterruptMonitor(context) }
+    val route = remember { CallAudioRoute(context) }
     val state by session.state.collectAsState()
+    val status by session.status.collectAsState()
     val pinnedThreadId = remember(bot.id) { bot.threadId }
     val current = state.bot(bot.id) ?: bot
     val task = remember(state, current, pinnedThreadId) { current.tasks?.firstOrNull { it.threadId == pinnedThreadId } }
     val busy = task?.busy == true || (current.threadId == pinnedThreadId && current.busy == true)
+    val busyNow by rememberUpdatedState(busy)
     val messages = remember(state, pinnedThreadId) { state.visibleTranscript(pinnedThreadId) }
+    val stream = state.streaming[pinnedThreadId].orEmpty()
     val transcript by microphone.transcript.collectAsState()
+    val stage by microphone.stage.collectAsState()
+    val level by microphone.level.collectAsState()
     val microphoneError by microphone.error.collectAsState()
     val speaking by speaker.isSpeaking.collectAsState()
+    val routeLabel by route.label.collectAsState()
     val previewFrame = state.preview
     val previewImage: ImageBitmap? = remember(previewFrame) {
         previewFrame?.data
@@ -112,25 +146,249 @@ internal fun CallScreen(bot: Bot, onDismiss: () -> Unit) {
     }
     val showPreview = ComputerPolicy.thisComputer(current)
 
-    var phase by remember { mutableStateOf(CallPhase.LISTENING) }
+    var phase by remember { mutableStateOf(CallPhase.CONNECTING) }
+    var phaseSince by remember { mutableLongStateOf(SystemClock.elapsedRealtime()) }
     var note by remember { mutableStateOf<String?>(null) }
     var sentNote by remember { mutableStateOf<String?>(null) }
     var previewExpanded by remember { mutableStateOf(false) }
     var bargeIn by remember { mutableStateOf(false) }
-    // Everything already on screen when the call starts has been read or
-    // ignored — a call must not open by reciting the backlog.
+    var started by remember { mutableStateOf(false) }
+    var sayGeneration by remember { mutableIntStateOf(0) }
+    var callStartedAt by remember { mutableLongStateOf(SystemClock.elapsedRealtime()) }
+    var elapsed by remember { mutableLongStateOf(0L) }
+    var sentAt by remember { mutableLongStateOf(0L) }
+    var transcribeRetried by remember { mutableStateOf(false) }
+    var ackClip by remember { mutableStateOf<ByteArray?>(null) }
+    var ackTurn by remember { mutableLongStateOf(0L) }
+    var lastAckAt by remember { mutableLongStateOf(0L) }
+    var streamSpokenChars by remember { mutableIntStateOf(0) }
+    var streamSpeechActive by remember { mutableStateOf(false) }
+    var streamUnsafe by remember { mutableStateOf(false) }
+    var wasBusy by remember { mutableStateOf(false) }
+
     val spokenIds = remember { mutableSetOf<String>() }
     val narrationKeys = remember { mutableSetOf<String>() }
+    val spokenTexts = remember { mutableSetOf<String>() }
     var pendingNarration by remember { mutableStateOf<CallNarration?>(null) }
     var serverNarrationSeen by remember { mutableStateOf(false) }
     val announcedRequests = remember { mutableSetOf<String>() }
-    var started by remember { mutableStateOf(false) }
-    var sayGeneration by remember { mutableStateOf(0) }
-    var callStartedAt by remember { mutableLongStateOf(SystemClock.elapsedRealtime()) }
-    var elapsed by remember { mutableLongStateOf(0L) }
 
-    LaunchedEffect(callStartedAt) {
+    val speechQueue = remember { Channel<SpeechRequest>(Channel.UNLIMITED) }
+    var currentSpeech by remember { mutableStateOf<SpeechRequest?>(null) }
+    var speechJob by remember { mutableStateOf<Job?>(null) }
+    var voiceReady by remember { mutableStateOf(false) }
+    var voiceEpoch by remember { mutableIntStateOf(0) }
+    var currentPlayback by remember { mutableStateOf<CallSpeaker.CallPlayback?>(null) }
+    var streamMuted by remember { mutableStateOf(false) }
+    var ignoreAssistant by remember { mutableStateOf(false) }
+
+    fun advance(event: CallEvent, why: String? = null) {
+        val next = CallFlow.next(phase, event)
+        if (next != phase) {
+            CallTrace.mark("phase", next.name)
+            phase = next
+            phaseSince = SystemClock.elapsedRealtime()
+        }
+        if (why != null) note = why
+    }
+
+    var turnSink: (String) -> Unit = {}
+    fun startMic() {
+        if (session.status.value != Session.Status.Live) {
+            advance(CallEvent.SessionLost)
+            return
+        }
+        if (microphone.isListening.value || microphone.isStarting.value || microphone.stage.value == DictationStage.STARTING) return
+        microphone.listenForTurn(CallRules.ENDPOINT_GAP_MILLIS) { heard -> turnSink(heard) }
+    }
+
+    fun drainSpeech(keep: (SpeechRequest) -> Boolean) {
+        val held = ArrayList<SpeechRequest>()
         while (true) {
+            val next = speechQueue.tryReceive().getOrNull() ?: break
+            held += next
+        }
+        for (item in held) if (keep(item)) speechQueue.trySend(item)
+    }
+
+    fun clearSpeech(muteOldTurn: Boolean = false) {
+        voiceEpoch += 1
+        sayGeneration += 1
+        speechJob?.cancel()
+        currentPlayback?.stop()
+        currentPlayback = null
+        currentSpeech = null
+        voiceReady = false
+        streamMuted = true
+        if (muteOldTurn) ignoreAssistant = true
+        speechJob = null
+        drainSpeech { false }
+    }
+
+    fun sendTurn(said: String) {
+        sentAt = SystemClock.elapsedRealtime()
+        transcribeRetried = false
+        clearSpeech()
+        streamMuted = false
+        ignoreAssistant = false
+        pendingNarration = null
+        streamSpokenChars = session.state.value.streaming[pinnedThreadId].orEmpty().length
+        streamSpeechActive = false
+        streamUnsafe = false
+        advance(CallEvent.FinalTranscript)
+        scope.launch {
+            val receipt = session.send(said, Chat.BotChat(current.copy(threadId = pinnedThreadId)))
+            sentNote = when (receipt) {
+                is SendReceipt.Sent -> if (receipt.steered) "Sent into the current task" else null
+                is SendReceipt.Queued -> "Queued until this step ends"
+                null -> "Couldn't send that. Try again."
+            }
+            if (receipt == null) {
+                advance(CallEvent.Failed("Couldn't send that. Tap to try again."))
+            } else {
+                advance(CallEvent.TurnStarted)
+                startMic()
+            }
+        }
+    }
+
+    fun onTurn(heard: String) {
+        val said = heard.trim()
+        if (said.isEmpty()) {
+            val failure = microphone.error.value
+            if (!failure.isNullOrBlank()) {
+                advance(CallEvent.Failed(failure))
+            } else if (session.status.value == Session.Status.Live) {
+                startMic()
+            }
+            return
+        }
+        CallTrace.mark("final_transcript", "chars=${said.length}")
+        sendTurn(said)
+    }
+    turnSink = { heard -> onTurn(heard) }
+
+    fun markText(text: String) {
+        val key = CallRules.spokenKey(text)
+        if (key.isNotEmpty()) spokenTexts += key
+        while (spokenTexts.size > 40) spokenTexts.remove(spokenTexts.first())
+    }
+
+    fun enqueue(request: SpeechRequest) {
+        if (request.priority < SPEECH_ANSWER && request.key in narrationKeys) return
+        if (request.text.isNotBlank() && CallRules.spokenKey(request.text) in spokenTexts) {
+            narrationKeys += request.key
+            return
+        }
+        if (request.priority >= SPEECH_ANSWER) {
+            val playing = currentSpeech
+            val interruptProgress = playing != null && playing.priority < SPEECH_ANSWER && !playing.key.startsWith("stream:")
+            if (interruptProgress) {
+                sayGeneration += 1
+                speechJob?.cancel()
+                currentPlayback?.stop()
+                currentPlayback = null
+                voiceReady = false
+            }
+            drainSpeech { held -> held.priority >= request.priority || held.key.startsWith("stream:") }
+        }
+        if (request.text.isNotBlank()) markText(request.text)
+        if (request.key.isNotBlank()) narrationKeys += request.key
+        speechQueue.trySend(request.copy(epoch = voiceEpoch))
+    }
+
+    suspend fun synthesize(request: SpeechRequest, playback: CallSpeaker.CallPlayback): Boolean {
+        if (request.epoch != voiceEpoch) return false
+        if (phase == CallPhase.ERROR || phase == CallPhase.RECONNECTING) return false
+        if (session.status.value != Session.Status.Live) return false
+        CallTrace.mark("speech_request", request.key)
+        val preset = request.clip
+        val generation = sayGeneration
+        val ack = ackClip
+        val ackJob = if (ack != null && !voiceReady && SystemClock.elapsedRealtime() - lastAckAt > 20_000) {
+            scope.launch {
+                delay(1_200)
+                if (!voiceReady && request.epoch == voiceEpoch && session.status.value == Session.Status.Live) {
+                    val sent = runCatching { playback.enqueue(ack) }.isSuccess
+                    if (sent) {
+                        lastAckAt = SystemClock.elapsedRealtime()
+                        ackTurn = sentAt
+                        voiceReady = true
+                        CallTrace.mark("ack", request.key)
+                    }
+                }
+            }
+        } else {
+            null
+        }
+        try {
+            val utterances = if (preset != null) {
+                emptyList()
+            } else {
+                val prepared = withTimeoutOrNull(PREPARE_TIMEOUT_MS) {
+                    session.prepareSpeech(request.text, current.voice)
+                }
+                if (prepared == null) {
+                    note = "The voice is slow right now. I'll keep listening."
+                    CallTrace.mark("synth_failed", "prepare_timeout")
+                    return false
+                }
+                if (!prepared.ready) {
+                    note = CallRules.noVoiceNote(current.name)
+                    CallTrace.mark("synth_failed", "not_ready")
+                    return false
+                }
+                prepared.utterances
+            }
+            if (preset == null && utterances.isEmpty()) return true
+            CallTrace.mark("prepared", "utterances=${utterances.size} chars=${request.text.length}")
+            if (preset != null) {
+                if (sayGeneration != generation || request.epoch != voiceEpoch) return false
+                playback.enqueue(preset)
+                note = null
+                if (!voiceReady) {
+                    voiceReady = true
+                    CallTrace.mark("first_clip", request.key)
+                }
+            } else {
+                for (utterance in utterances) {
+                    if (sayGeneration != generation || request.epoch != voiceEpoch) return false
+                    val clip = withTimeoutOrNull(CLIP_TIMEOUT_MS) {
+                        session.speak(utterance, current.voice)
+                    }
+                    if (clip == null) {
+                        note = "The voice is slow right now. I'll keep listening."
+                        CallTrace.mark("synth_failed", "clip_timeout")
+                        if (request.key.startsWith("stream:")) {
+                            streamSpeechActive = false
+                            streamUnsafe = true
+                        }
+                        return false
+                    }
+                    if (sayGeneration != generation || request.epoch != voiceEpoch) return false
+                    playback.enqueue(clip)
+                    CallTrace.mark("clip", "bytes=${clip.size}")
+                    note = null
+                    if (!voiceReady) {
+                        voiceReady = true
+                        CallTrace.mark("first_clip", request.key)
+                    }
+                }
+            }
+            return true
+        } catch (error: CancellationException) {
+            throw error
+        } catch (error: Throwable) {
+            if (sayGeneration == generation) note = error.message ?: "Couldn't speak that."
+            CallTrace.mark("synth_failed", error::class.simpleName ?: "throwable")
+            return false
+        } finally {
+            ackJob?.cancel()
+        }
+    }
+
+    LaunchedEffect(Unit) {
+        while (isActive) {
             elapsed = SystemClock.elapsedRealtime() - callStartedAt
             delay(1_000)
         }
@@ -142,96 +400,184 @@ internal fun CallScreen(bot: Bot, onDismiss: () -> Unit) {
         }
     }
 
-    fun listen() {
-        phase = CallPhase.LISTENING
-        note = null
-        microphone.listenForTurn(CallRules.ENDPOINT_GAP_MILLIS) { heard ->
-            val said = heard.trim()
-            if (said.isEmpty()) {
-                listen()
-                return@listenForTurn
-            }
-            // Keep the line open while the harness takes the words: a correction
-            // during the bot's work is the whole point of the call.
-            listen()
-            scope.launch {
-                val receipt = session.send(said, Chat.BotChat(current.copy(threadId = pinnedThreadId)))
-                sentNote = when (receipt) {
-                    is SendReceipt.Sent -> if (receipt.steered) "Sent into the current task" else null
-                    is SendReceipt.Queued -> "Queued until this step ends"
-                    null -> "Couldn't send that. Try again."
-                }
-            }
-        }
-    }
-
-    /** The mic button while listening: send now, without waiting for the endpointer. */
-    fun finishListening() {
-        if (!microphone.finishTurn()) {
-            listen()
-            return
-        }
-        note = null
-    }
-
-    /**
-     * Speak with the microphone closed, then return whether this call is
-     * still the one that asked (an interrupt or hang-up bumps the generation).
-     */
-    suspend fun say(text: String): Boolean {
-        sayGeneration += 1
-        val mine = sayGeneration
-        phase = CallPhase.SPEAKING
-        microphone.stop()
-        return try {
-            val prepared = session.prepareSpeech(text, current.voice)
-            if (!prepared.ready) {
-                note = CallRules.noVoiceNote(current.name)
-                return sayGeneration == mine
-            }
-            val clips = ArrayList<ByteArray>(prepared.utterances.size)
-            for (utterance in prepared.utterances) {
-                if (sayGeneration != mine) return false
-                clips += session.speak(utterance, current.voice)
-            }
-            if (sayGeneration != mine) return false
-            speaker.speak(clips) && sayGeneration == mine
-        } catch (error: CancellationException) {
-            throw error
-        } catch (error: Throwable) {
-            note = error.message ?: "Couldn't speak that."
-            sayGeneration == mine
-        }
-    }
-
-    fun sayThenListen(text: String) {
-        scope.launch {
-            val stillMine = say(text)
-            if (stillMine && phase == CallPhase.SPEAKING) listen()
-        }
-    }
-
     LaunchedEffect(Unit) {
         if (started) return@LaunchedEffect
         started = true
         callStartedAt = SystemClock.elapsedRealtime()
+        CallAudioService.start(context, current.name)
+        route.start()
         spokenIds += messages.map { it.id }
         for (message in messages) CallRules.narrationKey(message)?.let(narrationKeys::add)
-        // Working is not a reason to stop hearing the person.
-        listen()
+        runCatching { session.speak("Okay.", current.voice) }.getOrNull()?.let { ackClip = it }
+        if (status == Session.Status.Live) {
+            advance(CallEvent.SessionLive)
+            startMic()
+        } else {
+            advance(CallEvent.Open)
+        }
+    }
+
+    DisposableEffect(Unit) {
+        onDispose {
+            voiceEpoch += 1
+            sayGeneration += 1
+            speechJob?.cancel()
+            currentPlayback?.stop()
+            currentPlayback = null
+            speechQueue.close()
+            microphone.stop()
+            speaker.stop()
+            speaker.close()
+            interruptMonitor.stop()
+            interruptMonitor.close()
+            route.stop()
+            CallAudioService.stop(context)
+        }
+    }
+
+    LaunchedEffect(status) {
+        when (status) {
+            Session.Status.Live -> {
+                if (phase == CallPhase.CONNECTING || phase == CallPhase.RECONNECTING || phase == CallPhase.ERROR) {
+                    advance(CallEvent.SessionLive)
+                    if (busyNow) advance(CallEvent.TurnStarted)
+                    startMic()
+                }
+            }
+            is Session.Status.Offline, Session.Status.Connecting -> {
+                if (phase != CallPhase.CONNECTING && phase != CallPhase.ERROR && phase != CallPhase.IDLE) {
+                    clearSpeech()
+                    microphone.stop()
+                    pendingNarration = null
+                    advance(CallEvent.SessionLost)
+                }
+            }
+            Session.Status.Unauthorized -> {
+                clearSpeech()
+                microphone.stop()
+                advance(CallEvent.Failed("This phone is no longer paired. Pair it again from the computer."))
+            }
+            Session.Status.Unpaired -> advance(CallEvent.Failed("Pair with a computer first."))
+        }
+    }
+
+    LaunchedEffect(stage) {
+        when (stage) {
+            DictationStage.STARTING -> CallAudioService.start(context, current.name)
+            DictationStage.LISTENING -> {
+                advance(CallEvent.MicStarted)
+                CallAudioService.start(context, current.name)
+            }
+            DictationStage.SPEECH -> advance(CallEvent.SpeechStarted)
+            DictationStage.TRANSCRIBING -> advance(CallEvent.TranscribeStarted)
+            DictationStage.IDLE -> Unit
+        }
+    }
+
+    LaunchedEffect(microphoneError) {
+        if (!microphoneError.isNullOrBlank()) advance(CallEvent.Failed(microphoneError))
+    }
+
+    LaunchedEffect(microphone.interruptions) {
+        microphone.interruptions.collect {
+            if (phase == CallPhase.LISTENING || phase == CallPhase.USER_SPEAKING || phase == CallPhase.THINKING) {
+                delay(400)
+                if (session.status.value == Session.Status.Live) startMic()
+            }
+        }
+    }
+
+    LaunchedEffect(routeLabel) {
+        if (stage == DictationStage.LISTENING || stage == DictationStage.SPEECH) {
+            microphone.stop()
+            delay(300)
+            if (phase == CallPhase.LISTENING || phase == CallPhase.USER_SPEAKING || phase == CallPhase.THINKING) startMic()
+        }
     }
 
     LaunchedEffect(Unit) {
-        session.callNarrations.collect { event ->
-            if (event.threadId != pinnedThreadId) return@collect
-            serverNarrationSeen = true
-            if (event.text.isBlank() && event.phase != "end") return@collect
-            if (event.phase == "progress" && System.currentTimeMillis() > event.expiresAt) return@collect
-            if (event.key.isBlank() || event.key in narrationKeys) return@collect
-            if (event.messageId != null && event.messageId in spokenIds) return@collect
-            val held = pendingNarration
-            if (held == null || event.priority >= held.priority) pendingNarration = event
+        while (isActive) {
+            val request = withTimeoutOrNull(SPEECH_IDLE_MS) { speechQueue.receive() }
+            if (request == null) {
+                val playback = currentPlayback ?: continue
+                if (!speechQueue.isEmpty) continue
+                // Keep the handle until finish returns: a barge-in during the
+                // last clip must still be able to stop it.
+                val finished = playback.finish()
+                if (currentPlayback === playback) currentPlayback = null
+                if (!finished) continue
+                if (phase != CallPhase.ERROR && phase != CallPhase.RECONNECTING) {
+                    advance(CallEvent.PlaybackFinished)
+                    if (busyNow) advance(CallEvent.TurnStarted) else advance(CallEvent.TurnEnded)
+                    if (session.status.value == Session.Status.Live) startMic()
+                }
+                continue
+            }
+            if (request.epoch != voiceEpoch) continue
+            if (System.currentTimeMillis() > request.expiresAt) continue
+            if (phase == CallPhase.ERROR || phase == CallPhase.RECONNECTING) continue
+            var playback = currentPlayback
+            if (playback == null) {
+                playback = speaker.begin()
+                currentPlayback = playback
+                voiceReady = false
+                withContext(Dispatchers.IO) { microphone.stop() }
+                advance(CallEvent.SpeechOutputStarted)
+                CallTrace.mark("playback_open", request.key)
+            }
+            currentSpeech = request
+            sayGeneration += 1
+            val activePlayback = playback
+            val job = launch {
+                val ok = synthesize(request, activePlayback)
+                if (!ok) {
+                    if (currentPlayback === activePlayback) currentPlayback = null
+                    activePlayback.stop()
+                }
+            }
+            speechJob = job
+            job.join()
+            if (currentSpeech === request) currentSpeech = null
+            if (speechJob === job) speechJob = null
         }
+    }
+
+    LaunchedEffect(stream, busy, stage, phase) {
+        if (stream.isBlank()) return@LaunchedEffect
+        if (streamMuted) return@LaunchedEffect
+        if (stage == DictationStage.SPEECH || phase == CallPhase.USER_SPEAKING || phase == CallPhase.TRANSCRIBING) return@LaunchedEffect
+        if (stream.length < streamSpokenChars) {
+            streamSpokenChars = 0
+            streamSpeechActive = false
+        }
+        val pending = stream.substring(streamSpokenChars)
+        val cut = CallRules.speechCut(pending, flush = !busy)
+        if (cut <= 0) return@LaunchedEffect
+        val chunk = pending.substring(0, cut)
+        streamSpokenChars += cut
+        if (chunk.isBlank()) return@LaunchedEffect
+        streamSpeechActive = true
+        CallTrace.mark("assistant_text", "chars=${stream.length}")
+        if (CallRules.speakableStream(chunk)) {
+            enqueue(SpeechRequest(chunk, "stream:${streamSpokenChars}", SPEECH_PROGRESS))
+        } else {
+            // The final answer goes through the server's speakable transform,
+            // which turns links and code into words; speaking a raw stream
+            // chunk would read them aloud. Fall back to the whole answer.
+            streamUnsafe = true
+            streamSpeechActive = false
+        }
+    }
+
+    LaunchedEffect(busy) {
+        if (busy && !wasBusy) {
+            streamSpokenChars = 0
+            streamSpeechActive = false
+            streamUnsafe = false
+            streamMuted = false
+            ignoreAssistant = false
+        }
+        wasBusy = busy
     }
 
     LaunchedEffect(pendingNarration, messages, speaking, transcript, phase, busy) {
@@ -239,39 +585,52 @@ internal fun CallScreen(bot: Bot, onDismiss: () -> Unit) {
         val now = System.currentTimeMillis()
         if (event.text.isBlank()) {
             pendingNarration = null
+            val playing = currentSpeech
+            if (event.phase == "end" && playing != null && playing.priority < SPEECH_ANSWER && !playing.key.startsWith("stream:")) {
+                sayGeneration += 1
+                speechJob?.cancel()
+                currentPlayback?.stop()
+                currentPlayback = null
+                voiceReady = false
+            }
+            if (event.phase == "end") {
+                drainSpeech { held -> held.priority >= SPEECH_ANSWER || held.key.startsWith("stream:") }
+            }
             return@LaunchedEffect
         }
         if (event.phase == "progress" && now > event.expiresAt) {
             pendingNarration = null
             return@LaunchedEffect
         }
-        if (messages.any { it.card?.isPending == true }) return@LaunchedEffect
-        if (speaking || transcript.isNotBlank() || phase == CallPhase.SPEAKING) return@LaunchedEffect
-        if (event.key in narrationKeys) {
+        if (event.key.isBlank() || event.key in narrationKeys) {
             pendingNarration = null
             return@LaunchedEffect
         }
-        if (event.messageId != null && event.messageId in spokenIds) {
+        if (ignoreAssistant) {
             pendingNarration = null
             return@LaunchedEffect
         }
-        when (val action = CallRules.narrationAction(
-            event = event,
-            now = now,
-            spokenNarrations = narrationKeys,
-            phase = phase,
-            userSpeaking = transcript.isNotBlank(),
-            speakerSpeaking = speaking,
-        )) {
+        if (CallRules.spokenKey(event.text) in spokenTexts) {
+            narrationKeys += event.key
+            pendingNarration = null
+            return@LaunchedEffect
+        }
+        if (messages.any { it.card?.isPending == true }) {
+            pendingNarration = null
+            return@LaunchedEffect
+        }
+        if (speaking || transcript.isNotBlank() || phase == CallPhase.AGENT_SPEAKING || phase == CallPhase.TRANSCRIBING) return@LaunchedEffect
+        when (CallRules.narrationAction(event, now, narrationKeys, phase, transcript.isNotBlank(), speaking)) {
             is CallAction.SayProgress -> {
-                narrationKeys += action.key
-                action.messageId?.let { spokenIds += it }
                 pendingNarration = null
-                sayThenListen(action.text)
+                enqueue(SpeechRequest(
+                    text = event.text,
+                    key = event.key,
+                    priority = if (event.phase == "start") SPEECH_START else SPEECH_PROGRESS,
+                    expiresAt = event.expiresAt,
+                ))
             }
-            else -> {
-                if (now > event.expiresAt) pendingNarration = null
-            }
+            else -> if (now > event.expiresAt) pendingNarration = null
         }
     }
 
@@ -293,33 +652,73 @@ internal fun CallScreen(bot: Bot, onDismiss: () -> Unit) {
         )) {
             is CallAction.Announce -> {
                 pendingCard?.card?.requestId?.let { announcedRequests += it }
-                sayThenListen(action.text)
+                enqueue(SpeechRequest(action.text, "announce:${pendingCard?.card?.requestId ?: action.text}", SPEECH_ANSWER))
             }
             is CallAction.SayReply -> {
-                spokenIds += fresh.filter {
+                val replyIds = fresh.filter {
                     it.role == Message.Role.BOT && it.kind == Message.Kind.TEXT && !it.text.isNullOrBlank()
                 }.map { it.id }
-                sayThenListen(action.text)
+                spokenIds += replyIds
+                if (ignoreAssistant) return@LaunchedEffect
+                val replyId = replyIds.lastOrNull() ?: action.text.hashCode().toString()
+                if (streamSpeechActive) {
+                    val remaining = CallRules.answerTail(action.text, stream, streamSpokenChars)
+                    streamSpeechActive = false
+                    if (remaining.isNotBlank()) {
+                        enqueue(SpeechRequest(remaining, "answer:$replyId", SPEECH_ANSWER))
+                    }
+                } else {
+                    streamUnsafe = false
+                    enqueue(SpeechRequest(action.text, "answer:$replyId", SPEECH_ANSWER))
+                }
             }
             is CallAction.SayProgress -> {
-                narrationKeys += action.key
-                sayThenListen(action.text)
+                if (!ignoreAssistant) enqueue(SpeechRequest(action.text, action.key, SPEECH_PROGRESS))
             }
-            CallAction.Listen -> listen()
+            CallAction.Listen -> if (status == Session.Status.Live) startMic()
             CallAction.None -> Unit
         }
     }
 
-    LaunchedEffect(microphoneError) { microphoneError?.let { note = it } }
+    LaunchedEffect(Unit) {
+        session.callNarrations.collect { event ->
+            if (event.threadId != pinnedThreadId) return@collect
+            CallTrace.mark("narration", "${event.phase}:${event.key}")
+            serverNarrationSeen = true
+            if (event.text.isBlank() && event.phase != "end") return@collect
+            if (event.phase == "progress" && System.currentTimeMillis() > event.expiresAt) return@collect
+            if (event.key.isBlank() || event.key in narrationKeys) return@collect
+            if (event.messageId != null && event.messageId in spokenIds) return@collect
+            val held = pendingNarration
+            if (held == null || event.priority >= held.priority) pendingNarration = event
+        }
+    }
 
-    // Only the bot's voice closes the mic; a voice over it is the interruption.
+    LaunchedEffect(phase, speaking, streamSpeechActive, transcript, sentAt) {
+        if (phase != CallPhase.THINKING || sentAt <= 0 || speaking || streamSpeechActive || transcript.isNotBlank()) return@LaunchedEffect
+        delay(ACK_DELAY_MS)
+        val clip = ackClip ?: return@LaunchedEffect
+        if (phase == CallPhase.THINKING && sentAt != ackTurn && !speaker.isSpeaking.value && !streamSpeechActive && transcript.isBlank()) {
+            ackTurn = sentAt
+            lastAckAt = SystemClock.elapsedRealtime()
+            enqueue(SpeechRequest("", "ack:$sentAt", SPEECH_START, clip = clip))
+        }
+    }
+
     LaunchedEffect(speaking) {
         if (speaking) {
             bargeIn = interruptMonitor.start {
-                sayGeneration += 1
-                speaker.stop()
+                CallTrace.mark("barge_in")
+                clearSpeech(muteOldTurn = true)
                 interruptMonitor.stop()
-                listen()
+                advance(CallEvent.BargeIn)
+                scope.launch {
+                    delay(180)
+                    if (phase == CallPhase.INTERRUPTED) {
+                        advance(CallEvent.InterruptHandled)
+                        startMic()
+                    }
+                }
             }
         } else {
             interruptMonitor.stop()
@@ -327,36 +726,108 @@ internal fun CallScreen(bot: Bot, onDismiss: () -> Unit) {
         }
     }
 
-    DisposableEffect(showPreview) {
-        if (showPreview) session.watchPreview()
-        onDispose {
-            if (showPreview) session.stopWatchingPreview()
-            interruptMonitor.stop()
+    LaunchedEffect(Unit) {
+        while (isActive) {
+            delay(250)
+            val since = SystemClock.elapsedRealtime() - phaseSince
+            if (phase == CallPhase.TRANSCRIBING && !transcribeRetried && since >= 8_000) {
+                transcribeRetried = true
+                microphone.stop()
+                advance(CallEvent.TurnEnded, "Couldn't hear that. Listening again.")
+                startMic()
+                continue
+            }
+            val timeout = CallFlow.timeout(phase, since, transcribeRetried)
+            if (timeout != null) {
+                if (phase == CallPhase.TRANSCRIBING) transcribeRetried = true
+                if (timeout.next == CallPhase.ERROR || timeout.next == CallPhase.LISTENING) {
+                    clearSpeech()
+                }
+                val event = when {
+                    timeout.next == CallPhase.ERROR -> CallEvent.Failed(timeout.note)
+                    phase == CallPhase.AGENT_SPEAKING -> CallEvent.PlaybackFinished
+                    phase == CallPhase.INTERRUPTED -> CallEvent.InterruptHandled
+                    else -> CallEvent.TurnEnded
+                }
+                advance(event, timeout.note)
+                if (timeout.next == CallPhase.ERROR) microphone.stop()
+                if (timeout.next == CallPhase.LISTENING) startMic()
+                continue
+            }
+            when (phase) {
+                CallPhase.READY -> if (!microphone.isStarting.value && !microphone.isListening.value && since > 300) startMic()
+                CallPhase.LISTENING -> {
+                    if (microphone.stage.value == DictationStage.IDLE && since > 1_500) startMic()
+                    if (microphone.stage.value == DictationStage.STARTING && since > 5_000) {
+                        advance(CallEvent.Failed("Couldn't start the microphone. Tap to try again."))
+                    }
+                }
+                CallPhase.USER_SPEAKING -> {
+                    if (microphone.stage.value == DictationStage.LISTENING && since > 4_000 && transcript.isBlank()) {
+                        advance(CallEvent.SpeechEnded)
+                    }
+                }
+                CallPhase.THINKING -> {
+                    val answerWaiting = session.state.value.visibleTranscript(pinnedThreadId)
+                        .any { it.turnTerminal == true && it.id !in spokenIds }
+                    if (!busyNow && !answerWaiting && !speaker.isSpeaking.value && currentSpeech == null && speechQueue.isEmpty && since > 1_500) {
+                        advance(CallEvent.TurnEnded)
+                        startMic()
+                    }
+                }
+                CallPhase.AGENT_SPEAKING -> {
+                    if (!speaker.isSpeaking.value && currentSpeech == null && speechQueue.isEmpty && since > 1_500) {
+                        advance(CallEvent.PlaybackFinished)
+                        startMic()
+                    }
+                }
+                else -> Unit
+            }
+        }
+    }
+
+    fun finishListening() {
+        if (!microphone.finishTurn()) {
+            if (session.status.value == Session.Status.Live) startMic()
+        }
+    }
+
+    fun interrupt() {
+        if (phase != CallPhase.AGENT_SPEAKING && phase != CallPhase.INTERRUPTED) return
+        clearSpeech(muteOldTurn = true)
+        interruptMonitor.stop()
+        advance(CallEvent.BargeIn)
+        scope.launch {
+            delay(120)
+            advance(CallEvent.InterruptHandled)
+            startMic()
+        }
+    }
+
+    fun retry() {
+        note = null
+        advance(CallEvent.Retry)
+        if (status == Session.Status.Live) {
+            startMic()
+        } else {
+            session.connect()
         }
     }
 
     fun hangUp() {
-        sayGeneration += 1
+        clearSpeech()
         microphone.stop()
-        speaker.stop()
         interruptMonitor.stop()
         onDismiss()
     }
 
-    fun interrupt() {
-        if (phase != CallPhase.SPEAKING) return
-        sayGeneration += 1
-        speaker.stop()
-        interruptMonitor.stop()
-        listen()
-    }
-
-    DisposableEffect(Unit) {
-        onDispose {
-            microphone.stop()
-            speaker.stop()
-            interruptMonitor.stop()
-            interruptMonitor.close()
+    fun micAction() {
+        when {
+            phase == CallPhase.ERROR -> retry()
+            phase == CallPhase.AGENT_SPEAKING || phase == CallPhase.INTERRUPTED -> interrupt()
+            stage == DictationStage.LISTENING || stage == DictationStage.SPEECH -> finishListening()
+            phase == CallPhase.LISTENING || phase == CallPhase.USER_SPEAKING || phase == CallPhase.THINKING -> startMic()
+            else -> retry()
         }
     }
 
@@ -375,14 +846,16 @@ internal fun CallScreen(bot: Bot, onDismiss: () -> Unit) {
             animationSpec = infiniteRepeatable(tween(600), RepeatMode.Reverse),
             label = "breathe",
         )
-        val listening = phase == CallPhase.LISTENING
-        val leftIcon = if (listening) R.drawable.ic_mic else R.drawable.ic_pan_tool
+        val listening = phase == CallPhase.LISTENING || phase == CallPhase.USER_SPEAKING
+        val leftIcon = if (phase == CallPhase.AGENT_SPEAKING || phase == CallPhase.INTERRUPTED) R.drawable.ic_pan_tool else R.drawable.ic_mic
         val leftLabel = when {
-            listening -> "Send what I said"
-            phase == CallPhase.SPEAKING -> "Interrupt and speak"
-            else -> "Speak"
+            phase == CallPhase.AGENT_SPEAKING || phase == CallPhase.INTERRUPTED -> "Interrupt and speak"
+            phase == CallPhase.ERROR -> "Try again"
+            stage == DictationStage.LISTENING || stage == DictationStage.SPEECH -> "Send what I said"
+            listening || phase == CallPhase.THINKING -> "Speak"
+            else -> "Try again"
         }
-        val leftEnabled = listening || phase == CallPhase.SPEAKING || phase == CallPhase.WORKING
+        val leftEnabled = phase != CallPhase.TRANSCRIBING && phase != CallPhase.CONNECTING && phase != CallPhase.RECONNECTING
         val runningTool = messages.lastOrNull { it.kind == Message.Kind.ACTIVITY && it.tool?.ok == null }?.tool
         val latestActivity = messages.lastOrNull { it.kind == Message.Kind.ACTIVITY && it.tool != null }
         val narrated = latestActivity?.turnId?.let { turn ->
@@ -391,6 +864,7 @@ internal fun CallScreen(bot: Bot, onDismiss: () -> Unit) {
             }?.tool?.narration
         }
         val step = runningTool?.let(CallRules::narrationText) ?: narrated ?: current.activity
+        val quietNote = CallFlow.quietNote(phase, SystemClock.elapsedRealtime() - phaseSince)
         Box(
             modifier = Modifier
                 .fillMaxSize()
@@ -422,15 +896,21 @@ internal fun CallScreen(bot: Bot, onDismiss: () -> Unit) {
                             style = MaterialTheme.typography.labelLarge,
                             color = secondaryTint,
                         )
+                        Spacer(Modifier.weight(1f))
+                        Text(
+                            text = routeLabel,
+                            style = MaterialTheme.typography.labelLarge,
+                            color = secondaryTint.copy(alpha = 0.7f),
+                        )
                     }
                     Spacer(Modifier.weight(1f))
                     BotAvatar(
                         bot = current,
                         size = 132.dp,
-                        state = if (phase == CallPhase.SPEAKING) MausState.HAPPY else MausState.forChat(Chat.BotChat(current), messages.lastOrNull()),
+                        state = if (phase == CallPhase.AGENT_SPEAKING) MausState.HAPPY else MausState.forChat(Chat.BotChat(current), messages.lastOrNull()),
                         contentDescription = "${current.name} avatar",
                         modifier = Modifier.graphicsLayer {
-                            val scale = if (phase == CallPhase.SPEAKING) breathe else 1f
+                            val scale = if (phase == CallPhase.AGENT_SPEAKING) breathe else 1f
                             scaleX = scale
                             scaleY = scale
                         },
@@ -447,12 +927,15 @@ internal fun CallScreen(bot: Bot, onDismiss: () -> Unit) {
                         )
                     }
                     Text(
-                        text = if (listening && busy) "${current.name} is working…" else CallRules.phaseText(phase, current.name),
+                        text = if (phase == CallPhase.AGENT_SPEAKING && !voiceReady) "Getting the voice…" else CallRules.phaseText(phase, current.name),
                         style = MaterialTheme.typography.bodyMedium,
                         color = secondaryTint,
                         modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
                     )
-                    if (busy && step?.isNotBlank() == true && phase != CallPhase.SPEAKING) {
+                    if (phase == CallPhase.LISTENING || phase == CallPhase.USER_SPEAKING) {
+                        InputLevel(level = level, active = stage == DictationStage.SPEECH)
+                    }
+                    if (busy && step?.isNotBlank() == true && phase != CallPhase.AGENT_SPEAKING) {
                         Text(
                             text = step,
                             style = MaterialTheme.typography.bodySmall,
@@ -464,6 +947,15 @@ internal fun CallScreen(bot: Bot, onDismiss: () -> Unit) {
                                 .semantics { liveRegion = LiveRegionMode.Polite },
                         )
                     }
+                    if (transcript.isNotBlank() && (phase == CallPhase.LISTENING || phase == CallPhase.USER_SPEAKING || phase == CallPhase.TRANSCRIBING || phase == CallPhase.THINKING)) {
+                        Text(
+                            text = if (stage == DictationStage.SPEECH) "$transcript…" else transcript,
+                            style = MaterialTheme.typography.bodyLarge,
+                            textAlign = TextAlign.Center,
+                            maxLines = 4,
+                            modifier = Modifier.padding(horizontal = 28.dp),
+                        )
+                    }
                     sentNote?.let {
                         Text(
                             text = it,
@@ -472,32 +964,26 @@ internal fun CallScreen(bot: Bot, onDismiss: () -> Unit) {
                             textAlign = TextAlign.Center,
                         )
                     }
-                    if (listening) {
+                    if (listening && stage == DictationStage.LISTENING && transcript.isBlank()) {
                         Text(
                             text = "Tap the mic when you're done",
                             style = MaterialTheme.typography.bodySmall,
                             color = secondaryTint.copy(alpha = 0.75f),
                         )
                     }
-                    if (transcript.isNotEmpty() && phase == CallPhase.LISTENING) {
-                        Text(
-                            text = transcript,
-                            style = MaterialTheme.typography.bodyLarge,
-                            textAlign = TextAlign.Center,
-                            maxLines = 4,
-                            modifier = Modifier.padding(horizontal = 28.dp),
-                        )
+                    quietNote?.let {
+                        Text(text = it, style = MaterialTheme.typography.bodySmall, color = secondaryTint.copy(alpha = 0.6f))
                     }
                     note?.let {
                         Text(
                             text = it,
                             style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.error,
+                            color = if (phase == CallPhase.ERROR) MaterialTheme.colorScheme.error else secondaryTint,
                             textAlign = TextAlign.Center,
                             modifier = Modifier.padding(horizontal = 28.dp),
                         )
                     }
-                    if (phase == CallPhase.SPEAKING) {
+                    if (phase == CallPhase.AGENT_SPEAKING) {
                         Text(
                             text = if (bargeIn) "Say anything to interrupt" else "Tap to interrupt",
                             style = MaterialTheme.typography.bodySmall,
@@ -510,13 +996,7 @@ internal fun CallScreen(bot: Bot, onDismiss: () -> Unit) {
                         modifier = Modifier.padding(bottom = 36.dp),
                     ) {
                         TouchTarget(
-                            onClick = {
-                                when {
-                                    listening -> finishListening()
-                                    phase == CallPhase.SPEAKING -> interrupt()
-                                    else -> listen()
-                                }
-                            },
+                            onClick = ::micAction,
                             enabled = leftEnabled,
                             size = 72.dp,
                             contentDescription = leftLabel,
@@ -565,6 +1045,30 @@ internal fun CallScreen(bot: Bot, onDismiss: () -> Unit) {
                     )
                 }
             }
+        }
+    }
+}
+
+@Composable
+private fun InputLevel(level: Float, active: Boolean) {
+    val bars = 5
+    Row(
+        horizontalArrangement = Arrangement.spacedBy(4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        modifier = Modifier.height(26.dp),
+    ) {
+        for (index in 0 until bars) {
+            val shape = (1f - kotlin.math.abs(index - (bars - 1) / 2f) / bars).coerceIn(0.2f, 1f)
+            val height = if (active) (4f + level * shape * 22f).dp else 4.dp
+            Box(
+                modifier = Modifier
+                    .width(4.dp)
+                    .height(height)
+                    .background(
+                        if (active) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline,
+                        CircleShape,
+                    ),
+            )
         }
     }
 }
@@ -676,4 +1180,15 @@ private fun FullPreview(name: String, image: ImageBitmap?, speaking: Boolean, on
 private fun callClock(elapsedMs: Long): String {
     val seconds = elapsedMs / 1_000
     return "%d:%02d".format(seconds / 60, seconds % 60)
+}
+
+/**
+ * The only latency contract a release build can be checked against: monotonic
+ * timestamps in logcat. `adb logcat -s SeedsCall` shows final transcript →
+ * assistant text → first clip → playback; the differences are the budget.
+ */
+private object CallTrace {
+    fun mark(event: String, detail: String = "") {
+        Log.i("SeedsCall", "${SystemClock.elapsedRealtime()} $event $detail".trim())
+    }
 }

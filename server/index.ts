@@ -4437,6 +4437,10 @@ function pageIfThreadChanged(id: string, threadId: string) {
   sentThreads.set(id, threadId);
   return messagePage(threadId, DEFAULT_PAGE);
 }
+// The last request a person typed or said in a thread, kept only to ground a
+// call's progress line. Redacted again before it is spoken.
+const callIntentByThread = new Map<string, string>();
+const MAX_CALL_INTENTS = 500;
 store.onChange((change) => {
   if (change.type !== "message" && change.type !== "message.patch" && change.type !== "thread" && change.type !== "sections") forgetVisibility();
   personRooms.forgetDeleted(change);
@@ -4445,6 +4449,12 @@ store.onChange((change) => {
       broadcast({ kind: "sections", sections: store.sections });
       break;
     case "message":
+      if (change.message.role === "user" && change.message.kind === "text" && change.message.text?.trim() &&
+          !change.message.aside && !change.message.relayed && !change.message.peerAsk && change.message.via !== "api") {
+        callIntentByThread.delete(change.threadId);
+        callIntentByThread.set(change.threadId, change.message.text.trim().slice(0, 500));
+        if (callIntentByThread.size > MAX_CALL_INTENTS) callIntentByThread.delete(callIntentByThread.keys().next().value!);
+      }
       broadcast({ kind: "message", threadId: change.threadId, message: pageMessage(change.message) });
       break;
     case "message.patch":
@@ -6416,6 +6426,13 @@ bus.subscribe((event: RuntimeEvent) => {
             pokeScreenPoller(event.threadId, touches, surface);
           }
         }
+        callNarrations.toolFinished({
+          threadId: event.threadId,
+          at: Date.now(),
+          ok: event.ok,
+          itemId: event.itemId,
+          messageId,
+        });
       }
       break;
     case "item.started":
@@ -6435,6 +6452,7 @@ bus.subscribe((event: RuntimeEvent) => {
           name,
           step: event.step,
           narration,
+          intent: callIntentByThread.get(event.threadId),
           itemId: event.itemId ?? event.eventId,
           messageId: message.id,
         });
@@ -6637,6 +6655,7 @@ bus.subscribe((event: RuntimeEvent) => {
       break;
     case "turn.completed": {
       callNarrations.end(event.threadId);
+      callIntentByThread.delete(event.threadId);
       askCards.settleWaitingOnPersonChips(event.threadId);
       const internal = isInternalTurn(event.threadId);
       clearInternalTurn(event.threadId);

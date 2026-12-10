@@ -251,12 +251,13 @@ interface PreviewAudioFocus {
 
 internal class AudioFocusGate(
     context: Context,
+    usage: Int = AudioAttributes.USAGE_MEDIA,
 ) : PreviewAudioFocus {
     private val audioManager = context.getSystemService(Context.AUDIO_SERVICE) as AudioManager
     private var focusRequest: AudioFocusRequest? = null
 
     private val attributes: AudioAttributes = AudioAttributes.Builder()
-        .setUsage(AudioAttributes.USAGE_MEDIA)
+        .setUsage(usage)
         .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH)
         .build()
 

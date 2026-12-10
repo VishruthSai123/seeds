@@ -1,7 +1,17 @@
 package com.openmausbot.companion.dictation
 
 import androidx.lifecycle.LifecycleOwner
+import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
+
+/** Where a dictation engine is in the capture, not where the screen thinks it is. */
+enum class DictationStage {
+    IDLE,
+    STARTING,
+    LISTENING,
+    SPEECH,
+    TRANSCRIBING,
+}
 
 /**
  * What the composer and the call screen need from a microphone. Two engines
@@ -13,6 +23,15 @@ interface DictationEngine {
     val isStarting: StateFlow<Boolean>
     val transcript: StateFlow<String>
     val error: StateFlow<String?>
+
+    /** The recorder's own stage: a call shows "I hear you" only from this. */
+    val stage: StateFlow<DictationStage>
+
+    /** Input loudness, 0..1, for a live level meter; not a transcript. */
+    val level: StateFlow<Float>
+
+    /** Audio focus was lost while a turn was open; the screen must reopen the mic. */
+    val interruptions: SharedFlow<Unit>
 
     /** Composer text frozen when listening started. */
     val base: String

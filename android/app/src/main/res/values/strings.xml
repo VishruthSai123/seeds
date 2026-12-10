@@ -11,4 +11,8 @@
     <string name="notification_channel_always_on_desc">Shown while Seeds stays connected in the background</string>
     <string name="always_on_notification_title">Seeds is staying connected</string>
     <string name="always_on_notification_text">Notifications will reach you even with the app closed</string>
+    <string name="notification_channel_call">Live call</string>
+    <string name="notification_channel_call_desc">Shown while a call is using the microphone</string>
+    <string name="call_notification_title">On a call with %1$s</string>
+    <string name="call_notification_text">The microphone is open for this call</string>
 </resources>
