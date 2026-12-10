@@ -13,8 +13,10 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -52,11 +54,15 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -91,6 +97,7 @@ private const val SPEECH_PROGRESS = 60
 private const val SPEECH_START = 90
 private const val SPEECH_ANSWER = 200
 private const val ACK_DELAY_MS = 900L
+private const val TALK_HOLD_MS = 250L
 private const val PREPARE_TIMEOUT_MS = 10_000L
 private const val CLIP_TIMEOUT_MS = 15_000L
 
@@ -199,7 +206,8 @@ internal fun CallScreen(bot: Bot, onDismiss: () -> Unit) {
             return
         }
         if (microphone.isListening.value || microphone.isStarting.value || microphone.stage.value == DictationStage.STARTING) return
-        microphone.listenForTurn(CallRules.ENDPOINT_GAP_MILLIS) { heard -> turnSink(heard) }
+        note = null
+        microphone.listenForTurn(Long.MAX_VALUE) { heard -> turnSink(heard) }
     }
 
     fun drainSpeech(keep: (SpeechRequest) -> Boolean) {
@@ -228,6 +236,7 @@ internal fun CallScreen(bot: Bot, onDismiss: () -> Unit) {
     fun sendTurn(said: String) {
         sentAt = SystemClock.elapsedRealtime()
         transcribeRetried = false
+        microphone.stop()
         clearSpeech()
         streamMuted = false
         ignoreAssistant = false
@@ -247,7 +256,6 @@ internal fun CallScreen(bot: Bot, onDismiss: () -> Unit) {
                 advance(CallEvent.Failed("Couldn't send that. Tap to try again."))
             } else {
                 advance(CallEvent.TurnStarted)
-                startMic()
             }
         }
     }
@@ -255,11 +263,12 @@ internal fun CallScreen(bot: Bot, onDismiss: () -> Unit) {
     fun onTurn(heard: String) {
         val said = heard.trim()
         if (said.isEmpty()) {
+            microphone.stop()
             val failure = microphone.error.value
             if (!failure.isNullOrBlank()) {
                 advance(CallEvent.Failed(failure))
-            } else if (session.status.value == Session.Status.Live) {
-                startMic()
+            } else {
+                advance(CallEvent.MicStopped)
             }
             return
         }
@@ -411,7 +420,6 @@ internal fun CallScreen(bot: Bot, onDismiss: () -> Unit) {
         runCatching { session.speak("Okay.", current.voice) }.getOrNull()?.let { ackClip = it }
         if (status == Session.Status.Live) {
             advance(CallEvent.SessionLive)
-            startMic()
         } else {
             advance(CallEvent.Open)
         }
@@ -441,7 +449,6 @@ internal fun CallScreen(bot: Bot, onDismiss: () -> Unit) {
                 if (phase == CallPhase.CONNECTING || phase == CallPhase.RECONNECTING || phase == CallPhase.ERROR) {
                     advance(CallEvent.SessionLive)
                     if (busyNow) advance(CallEvent.TurnStarted)
-                    startMic()
                 }
             }
             is Session.Status.Offline, Session.Status.Connecting -> {
@@ -483,9 +490,9 @@ internal fun CallScreen(bot: Bot, onDismiss: () -> Unit) {
 
     LaunchedEffect(microphone.interruptions) {
         microphone.interruptions.collect {
-            if (phase == CallPhase.LISTENING || phase == CallPhase.USER_SPEAKING || phase == CallPhase.THINKING) {
-                delay(400)
-                if (session.status.value == Session.Status.Live) startMic()
+            microphone.stop()
+            if (phase == CallPhase.LISTENING || phase == CallPhase.USER_SPEAKING) {
+                advance(CallEvent.MicStopped, "Microphone stopped.")
             }
         }
     }
@@ -493,8 +500,7 @@ internal fun CallScreen(bot: Bot, onDismiss: () -> Unit) {
     LaunchedEffect(routeLabel) {
         if (stage == DictationStage.LISTENING || stage == DictationStage.SPEECH) {
             microphone.stop()
-            delay(300)
-            if (phase == CallPhase.LISTENING || phase == CallPhase.USER_SPEAKING || phase == CallPhase.THINKING) startMic()
+            advance(CallEvent.MicStopped, "Audio route changed. Mic off.")
         }
     }
 
@@ -512,13 +518,19 @@ internal fun CallScreen(bot: Bot, onDismiss: () -> Unit) {
                 if (phase != CallPhase.ERROR && phase != CallPhase.RECONNECTING) {
                     advance(CallEvent.PlaybackFinished)
                     if (busyNow) advance(CallEvent.TurnStarted) else advance(CallEvent.TurnEnded)
-                    if (session.status.value == Session.Status.Live) startMic()
                 }
                 continue
             }
             if (request.epoch != voiceEpoch) continue
             if (System.currentTimeMillis() > request.expiresAt) continue
             if (phase == CallPhase.ERROR || phase == CallPhase.RECONNECTING) continue
+            // Input and output are independent: agent audio waits while the
+            // push-to-talk microphone is active, and starts as soon as it is off.
+            if (microphone.stage.value == DictationStage.LISTENING || microphone.stage.value == DictationStage.SPEECH) {
+                speechQueue.trySend(request)
+                delay(150)
+                continue
+            }
             var playback = currentPlayback
             if (playback == null) {
                 playback = speaker.begin()
@@ -678,7 +690,7 @@ internal fun CallScreen(bot: Bot, onDismiss: () -> Unit) {
             is CallAction.SayProgress -> {
                 if (!ignoreAssistant) enqueue(SpeechRequest(action.text, action.key, SPEECH_PROGRESS))
             }
-            CallAction.Listen -> if (status == Session.Status.Live) startMic()
+            CallAction.Listen -> Unit
             CallAction.None -> Unit
         }
     }
@@ -708,25 +720,10 @@ internal fun CallScreen(bot: Bot, onDismiss: () -> Unit) {
         }
     }
 
+    // Push-to-talk only: the microphone is never opened by VAD, playback, or a turn ending.
     LaunchedEffect(speaking, routeLabel) {
-        if (speaking && routeLabel == "Speaker") {
-            bargeIn = interruptMonitor.start {
-                CallTrace.mark("barge_in")
-                clearSpeech(muteOldTurn = true)
-                interruptMonitor.stop()
-                advance(CallEvent.BargeIn)
-                scope.launch {
-                    delay(180)
-                    if (phase == CallPhase.INTERRUPTED) {
-                        advance(CallEvent.InterruptHandled)
-                        startMic()
-                    }
-                }
-            }
-        } else {
-            interruptMonitor.stop()
-            bargeIn = false
-        }
+        interruptMonitor.stop()
+        bargeIn = false
     }
 
     LaunchedEffect(Unit) {
@@ -736,14 +733,13 @@ internal fun CallScreen(bot: Bot, onDismiss: () -> Unit) {
             if (phase == CallPhase.TRANSCRIBING && !transcribeRetried && since >= 8_000) {
                 transcribeRetried = true
                 microphone.stop()
-                advance(CallEvent.TurnEnded, "Couldn't hear that. Listening again.")
-                startMic()
+                advance(CallEvent.TurnEnded, "Couldn't hear that. Mic is off.")
                 continue
             }
             val timeout = CallFlow.timeout(phase, since, transcribeRetried)
             if (timeout != null) {
                 if (phase == CallPhase.TRANSCRIBING) transcribeRetried = true
-                if (timeout.next == CallPhase.ERROR || timeout.next == CallPhase.LISTENING) {
+                if (timeout.next == CallPhase.ERROR || timeout.next == CallPhase.READY) {
                     clearSpeech()
                 }
                 val event = when {
@@ -754,20 +750,17 @@ internal fun CallScreen(bot: Bot, onDismiss: () -> Unit) {
                 }
                 advance(event, timeout.note)
                 if (timeout.next == CallPhase.ERROR) microphone.stop()
-                if (timeout.next == CallPhase.LISTENING) startMic()
                 continue
             }
             when (phase) {
-                CallPhase.READY -> if (!microphone.isStarting.value && !microphone.isListening.value && since > 300) startMic()
                 CallPhase.LISTENING -> {
-                    if (microphone.stage.value == DictationStage.IDLE && since > 1_500) startMic()
-                    if (microphone.stage.value == DictationStage.STARTING && since > 5_000) {
-                        advance(CallEvent.Failed("Couldn't start the microphone. Tap to try again."))
+                    if (microphone.stage.value == DictationStage.IDLE && since > 1_500) {
+                        microphone.stop()
+                        advance(CallEvent.MicStopped, "Microphone stopped.")
                     }
-                }
-                CallPhase.USER_SPEAKING -> {
-                    if (microphone.stage.value == DictationStage.LISTENING && since > 4_000 && transcript.isBlank()) {
-                        advance(CallEvent.SpeechEnded)
+                    if (microphone.stage.value == DictationStage.STARTING && since > 5_000) {
+                        microphone.stop()
+                        advance(CallEvent.Failed("Couldn't start the microphone. Tap Talk to try again."))
                     }
                 }
                 CallPhase.THINKING -> {
@@ -775,13 +768,11 @@ internal fun CallScreen(bot: Bot, onDismiss: () -> Unit) {
                         .any { it.turnTerminal == true && it.id !in spokenIds }
                     if (!busyNow && !answerWaiting && !speaker.isSpeaking.value && currentSpeech == null && speechQueue.isEmpty && since > 1_500) {
                         advance(CallEvent.TurnEnded)
-                        startMic()
                     }
                 }
                 CallPhase.AGENT_SPEAKING -> {
                     if (!speaker.isSpeaking.value && currentSpeech == null && speechQueue.isEmpty && since > 1_500) {
                         advance(CallEvent.PlaybackFinished)
-                        startMic()
                     }
                 }
                 else -> Unit
@@ -791,30 +782,29 @@ internal fun CallScreen(bot: Bot, onDismiss: () -> Unit) {
 
     fun finishListening() {
         if (!microphone.finishTurn()) {
-            if (session.status.value == Session.Status.Live) startMic()
+            microphone.stop()
+            advance(CallEvent.MicStopped)
         }
     }
 
-    fun interrupt() {
-        if (phase != CallPhase.AGENT_SPEAKING && phase != CallPhase.INTERRUPTED) return
-        clearSpeech(muteOldTurn = true)
-        interruptMonitor.stop()
-        advance(CallEvent.BargeIn)
-        scope.launch {
-            delay(120)
-            advance(CallEvent.InterruptHandled)
-            startMic()
+    fun beginTalk() {
+        when (phase) {
+            CallPhase.AGENT_SPEAKING, CallPhase.INTERRUPTED -> {
+                clearSpeech(muteOldTurn = true)
+                interruptMonitor.stop()
+                advance(CallEvent.BargeIn)
+                startMic()
+            }
+            CallPhase.READY, CallPhase.THINKING, CallPhase.ERROR -> startMic()
+            CallPhase.LISTENING, CallPhase.USER_SPEAKING -> Unit
+            else -> Unit
         }
     }
 
     fun retry() {
         note = null
         advance(CallEvent.Retry)
-        if (status == Session.Status.Live) {
-            startMic()
-        } else {
-            session.connect()
-        }
+        if (status != Session.Status.Live) session.connect()
     }
 
     fun hangUp() {
@@ -824,13 +814,22 @@ internal fun CallScreen(bot: Bot, onDismiss: () -> Unit) {
         onDismiss()
     }
 
-    fun micAction() {
-        when {
-            phase == CallPhase.ERROR -> retry()
-            phase == CallPhase.AGENT_SPEAKING || phase == CallPhase.INTERRUPTED -> interrupt()
-            stage == DictationStage.LISTENING || stage == DictationStage.SPEECH -> finishListening()
-            phase == CallPhase.LISTENING || phase == CallPhase.USER_SPEAKING || phase == CallPhase.THINKING -> startMic()
-            else -> retry()
+    var talkWasListening by remember { mutableStateOf(false) }
+
+    fun talkDown() {
+        CallTrace.mark("talk_down", phase.name)
+        val stageNow = microphone.stage.value
+        talkWasListening = stageNow == DictationStage.LISTENING || stageNow == DictationStage.SPEECH
+        if (!talkWasListening) beginTalk()
+    }
+
+    fun talkUp(longHold: Boolean) {
+        val stageNow = microphone.stage.value
+        val micOn = stageNow == DictationStage.LISTENING || stageNow == DictationStage.SPEECH
+        CallTrace.mark("talk_up", "was=$talkWasListening mic=$micOn hold=$longHold")
+        if (!micOn) return
+        if (longHold || talkWasListening) {
+            finishListening()
         }
     }
 
@@ -849,14 +848,14 @@ internal fun CallScreen(bot: Bot, onDismiss: () -> Unit) {
             animationSpec = infiniteRepeatable(tween(600), RepeatMode.Reverse),
             label = "breathe",
         )
-        val listening = phase == CallPhase.LISTENING || phase == CallPhase.USER_SPEAKING
+        val listening = stage == DictationStage.LISTENING || stage == DictationStage.SPEECH
+        val micOn = listening
         val leftIcon = if (phase == CallPhase.AGENT_SPEAKING || phase == CallPhase.INTERRUPTED) R.drawable.ic_pan_tool else R.drawable.ic_mic
         val leftLabel = when {
-            phase == CallPhase.AGENT_SPEAKING || phase == CallPhase.INTERRUPTED -> "Interrupt and speak"
+            micOn -> "Send"
+            phase == CallPhase.AGENT_SPEAKING || phase == CallPhase.INTERRUPTED -> "Interrupt"
             phase == CallPhase.ERROR -> "Try again"
-            stage == DictationStage.LISTENING || stage == DictationStage.SPEECH -> "Send what I said"
-            listening || phase == CallPhase.THINKING -> "Speak"
-            else -> "Try again"
+            else -> "Talk"
         }
         val leftEnabled = phase != CallPhase.TRANSCRIBING && phase != CallPhase.CONNECTING && phase != CallPhase.RECONNECTING
         val runningTool = messages.lastOrNull { it.kind == Message.Kind.ACTIVITY && it.tool?.ok == null }?.tool
@@ -900,6 +899,12 @@ internal fun CallScreen(bot: Bot, onDismiss: () -> Unit) {
                             color = secondaryTint,
                         )
                         Spacer(Modifier.weight(1f))
+                        Text(
+                            text = if (micOn) "Mic on" else "Mic off",
+                            style = MaterialTheme.typography.labelLarge,
+                            color = if (micOn) MaterialTheme.colorScheme.primary else secondaryTint.copy(alpha = 0.7f),
+                        )
+                        Spacer(Modifier.width(12.dp))
                         Text(
                             text = routeLabel,
                             style = MaterialTheme.typography.labelLarge,
@@ -969,7 +974,21 @@ internal fun CallScreen(bot: Bot, onDismiss: () -> Unit) {
                     }
                     if (listening && stage == DictationStage.LISTENING && transcript.isBlank()) {
                         Text(
-                            text = "Tap the mic when you're done",
+                            text = "Release a hold to send, or tap Send",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = secondaryTint.copy(alpha = 0.75f),
+                        )
+                    }
+                    if (phase == CallPhase.READY && !micOn) {
+                        Text(
+                            text = "Mic is off. Tap Talk or hold to speak.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = secondaryTint.copy(alpha = 0.75f),
+                        )
+                    }
+                    if (phase == CallPhase.THINKING && !micOn) {
+                        Text(
+                            text = "Agent working. Mic is off.",
                             style = MaterialTheme.typography.bodySmall,
                             color = secondaryTint.copy(alpha = 0.75f),
                         )
@@ -988,7 +1007,7 @@ internal fun CallScreen(bot: Bot, onDismiss: () -> Unit) {
                     }
                     if (phase == CallPhase.AGENT_SPEAKING) {
                         Text(
-                            text = if (bargeIn) "Say anything to interrupt" else "Tap to interrupt",
+                            text = "Tap or hold to interrupt",
                             style = MaterialTheme.typography.bodySmall,
                             color = secondaryTint.copy(alpha = 0.75f),
                         )
@@ -998,11 +1017,11 @@ internal fun CallScreen(bot: Bot, onDismiss: () -> Unit) {
                         horizontalArrangement = Arrangement.spacedBy(40.dp),
                         modifier = Modifier.padding(bottom = 36.dp),
                     ) {
-                        TouchTarget(
-                            onClick = ::micAction,
+                        TalkTarget(
+                            onDown = ::talkDown,
+                            onUp = ::talkUp,
                             enabled = leftEnabled,
-                            size = 72.dp,
-                            contentDescription = leftLabel,
+                            label = leftLabel,
                             modifier = Modifier.graphicsLayer { alpha = if (leftEnabled) 1f else 0.35f },
                         ) {
                             Box(
@@ -1074,6 +1093,46 @@ private fun InputLevel(level: Float, active: Boolean) {
             )
         }
     }
+}
+
+@Composable
+private fun TalkTarget(
+    onDown: () -> Unit,
+    onUp: (Boolean) -> Unit,
+    enabled: Boolean,
+    label: String,
+    modifier: Modifier = Modifier,
+    content: @Composable BoxScope.() -> Unit,
+) {
+    val down = rememberUpdatedState(onDown)
+    val up = rememberUpdatedState(onUp)
+    val live = rememberUpdatedState(enabled)
+    Box(
+        modifier = modifier
+            .size(72.dp)
+            .clip(CircleShape)
+            .pointerInput(Unit) {
+                detectTapGestures(
+                    onPress = {
+                        if (!live.value) return@detectTapGestures
+                        val started = SystemClock.elapsedRealtime()
+                        down.value()
+                        try {
+                            tryAwaitRelease()
+                        } catch (_: CancellationException) {
+                            // A cancelled gesture is still a release: submit what was heard.
+                        }
+                        up.value(SystemClock.elapsedRealtime() - started >= TALK_HOLD_MS)
+                    },
+                )
+            }
+            .semantics {
+                contentDescription = label
+                role = Role.Button
+            },
+        contentAlignment = Alignment.Center,
+        content = content,
+    )
 }
 
 @Composable

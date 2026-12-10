@@ -65,11 +65,13 @@ object CallFlow {
             else -> current
         }
         CallEvent.MicStarted -> when (current) {
-            CallPhase.CONNECTING, CallPhase.READY, CallPhase.RECONNECTING, CallPhase.ERROR, CallPhase.TRANSCRIBING -> CallPhase.LISTENING
+            CallPhase.CONNECTING, CallPhase.READY, CallPhase.RECONNECTING, CallPhase.ERROR,
+            CallPhase.TRANSCRIBING, CallPhase.THINKING, CallPhase.INTERRUPTED,
+            -> CallPhase.LISTENING
             else -> current
         }
         CallEvent.MicStopped -> when (current) {
-            CallPhase.LISTENING, CallPhase.USER_SPEAKING -> CallPhase.LISTENING
+            CallPhase.LISTENING, CallPhase.USER_SPEAKING, CallPhase.TRANSCRIBING -> CallPhase.READY
             else -> current
         }
         CallEvent.SpeechStarted -> when (current) {
@@ -92,7 +94,7 @@ object CallFlow {
             else -> current
         }
         CallEvent.TurnEnded -> when (current) {
-            CallPhase.READY, CallPhase.LISTENING, CallPhase.USER_SPEAKING, CallPhase.THINKING, CallPhase.TRANSCRIBING -> CallPhase.LISTENING
+            CallPhase.READY, CallPhase.LISTENING, CallPhase.USER_SPEAKING, CallPhase.THINKING, CallPhase.TRANSCRIBING -> CallPhase.READY
             else -> current
         }
         CallEvent.SpeechOutputStarted -> when (current) {
@@ -100,11 +102,11 @@ object CallFlow {
             else -> CallPhase.AGENT_SPEAKING
         }
         CallEvent.PlaybackFinished -> when (current) {
-            CallPhase.AGENT_SPEAKING, CallPhase.INTERRUPTED -> CallPhase.LISTENING
+            CallPhase.AGENT_SPEAKING, CallPhase.INTERRUPTED, CallPhase.LISTENING -> CallPhase.READY
             else -> current
         }
         CallEvent.BargeIn -> if (current == CallPhase.AGENT_SPEAKING) CallPhase.INTERRUPTED else current
-        CallEvent.InterruptHandled -> if (current == CallPhase.INTERRUPTED) CallPhase.LISTENING else current
+        CallEvent.InterruptHandled -> if (current == CallPhase.INTERRUPTED) CallPhase.READY else current
         CallEvent.Retry -> when (current) {
             CallPhase.ERROR, CallPhase.RECONNECTING -> CallPhase.READY
             else -> current
@@ -128,11 +130,11 @@ object CallFlow {
             else -> null
         }
         CallPhase.AGENT_SPEAKING -> if (elapsedMs >= 120_000) {
-            CallTimeout(CallPhase.LISTENING, "That was a long reply, so I've stopped it.")
+            CallTimeout(CallPhase.READY, "That was a long reply, so I've stopped it.")
         } else {
             null
         }
-        CallPhase.INTERRUPTED -> if (elapsedMs >= 500) CallTimeout(CallPhase.LISTENING) else null
+        CallPhase.INTERRUPTED -> if (elapsedMs >= 500) CallTimeout(CallPhase.READY) else null
         CallPhase.RECONNECTING -> if (elapsedMs >= 45_000) {
             CallTimeout(CallPhase.ERROR, "Lost the connection to the computer. Tap to retry.")
         } else {

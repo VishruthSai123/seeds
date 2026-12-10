@@ -154,7 +154,6 @@ class SarvamDictation(
     }
 
     override fun onStop(owner: LifecycleOwner) {
-        if (callActive) return
         if (screenLifecycle.get() === owner.lifecycle) stop()
     }
 

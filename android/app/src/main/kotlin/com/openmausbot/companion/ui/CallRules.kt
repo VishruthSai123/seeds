@@ -101,15 +101,15 @@ object CallRules {
         text.lowercase().replace(Regex("[^a-z0-9]+"), " ").trim()
 
     fun phaseText(phase: CallPhase, name: String): String = when (phase) {
-        CallPhase.IDLE -> "Ready"
+        CallPhase.IDLE -> "Mic off"
         CallPhase.CONNECTING -> "Connecting…"
-        CallPhase.READY -> "Ready"
+        CallPhase.READY -> "Mic off"
         CallPhase.LISTENING -> "Listening…"
         CallPhase.USER_SPEAKING -> "I hear you…"
         CallPhase.TRANSCRIBING -> "Getting that down…"
-        CallPhase.THINKING -> "$name is working…"
+        CallPhase.THINKING -> "Agent working…"
         CallPhase.AGENT_SPEAKING -> "Speaking"
-        CallPhase.INTERRUPTED -> "Okay…"
+        CallPhase.INTERRUPTED -> "Interrupting…"
         CallPhase.RECONNECTING -> "Reconnecting…"
         CallPhase.ERROR -> "Call paused"
     }

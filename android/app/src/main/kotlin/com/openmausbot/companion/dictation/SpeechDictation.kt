@@ -246,7 +246,6 @@ class SpeechDictation internal constructor(
 
     /** Backgrounding / leaving visibility — iOS `scenePhase != .active`. */
     override fun onStop(owner: LifecycleOwner) {
-        if (callActive) return
         if (screenLifecycle.get() === owner.lifecycle) stop()
     }
 
