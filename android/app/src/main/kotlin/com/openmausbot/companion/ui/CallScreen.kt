@@ -425,6 +425,24 @@ internal fun CallScreen(bot: Bot, onDismiss: () -> Unit) {
         }
     }
 
+    DisposableEffect(showPreview) {
+        if (showPreview) session.watchPreview()
+        onDispose {
+            if (showPreview) session.stopWatchingPreview()
+        }
+    }
+
+    LaunchedEffect(showPreview) {
+        if (!showPreview) return@LaunchedEffect
+        repeat(6) {
+            delay(3_000)
+            if (session.state.value.preview != null) return@LaunchedEffect
+            session.stopWatchingPreview()
+            delay(250)
+            session.watchPreview()
+        }
+    }
+
     DisposableEffect(Unit) {
         onDispose {
             voiceEpoch += 1

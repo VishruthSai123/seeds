@@ -30,7 +30,8 @@ export function createScreenPreview({ desktopCapturer, screen, post, log = () =>
       if (!source || source.thumbnail.isEmpty()) return;
       const jpeg = source.thumbnail.toJPEG(JPEG_QUALITY);
       if (jpeg.length < 1024) return;
-      await post(jpeg);
+      const response = await post(jpeg);
+      if (response && response.ok === false) throw new Error(`screen preview POST ${response.status}`);
       failures = 0;
     } catch (error) {
       failures += 1;

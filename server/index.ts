@@ -4576,9 +4576,18 @@ type ScreenPreviewClient = { res: ServerResponse; backpressured: boolean; close(
 const screenPreviewClients = new Set<ScreenPreviewClient>();
 let screenPreviewRequested = false;
 function requestScreenPreview(on: boolean): void {
-  if (screenPreviewRequested === on) return;
-  screenPreviewRequested = on;
-  postDesktopPrivateMessage({ type: "openmausbot:screen-preview", on });
+  if (on) {
+    // A viewer joining always re-asserts capture. The desktop capture loop
+    // stops itself after repeated failures; the old edge-trigger left the
+    // server thinking it was on and every later call stuck on a blank frame.
+    screenPreviewRequested = true;
+    postDesktopPrivateMessage({ type: "openmausbot:screen-preview", on: true });
+    return;
+  }
+  if (screenPreviewClients.size) return;
+  if (!screenPreviewRequested) return;
+  screenPreviewRequested = false;
+  postDesktopPrivateMessage({ type: "openmausbot:screen-preview", on: false });
 }
 function broadcastScreenPreview(jpeg: Buffer): void {
   if (!screenPreviewClients.size) return;
